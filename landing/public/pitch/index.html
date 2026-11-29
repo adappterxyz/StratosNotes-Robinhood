@@ -352,20 +352,20 @@ svg text { font-family: var(--font-mono); }
       <!-- 1 · Title -->
       <section class="slide s1" aria-label="notes.markets" data-scene="hero"
         data-time="Opening"
-        data-notes="notes.markets lets anyone issue a structured note on-chain in minutes, on any of 141 Chainlink prices. The issuer pledges collateral, mints the note, raises USDG from investors, and Chainlink runs every fixing and coupon on schedule.">
+        data-notes="notes.markets lets anyone issue a structured note on-chain in minutes, on any of 155 prices: stocks, crypto, FX, gold and tokenized stocks. The issuer pledges collateral, mints the note, raises stablecoins from investors, and every fixing and coupon runs on schedule with no manual step. It is live on three testnets: Robinhood Chain, Base and BNB Chain.">
         <div class="scene-slot" data-slot></div>
         <div class="veil" aria-hidden="true"></div>
         <div class="hero">
           <div class="brandrow" data-r><span class="wordmark" aria-label="notes.markets"><svg viewBox="0 0 100 108" aria-hidden="true"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text" aria-hidden="true"><b>notes</b><i></i><span>markets</span></span></span></div>
           <div class="hero-copy">
-            <span class="badge" data-r style="--d:80ms"><i></i>Investor deck · pre-seed · Robinhood Chain</span>
+            <span class="badge" data-r style="--d:80ms"><i></i>Investor deck · pre-seed · Robinhood Chain, Base, BNB Chain</span>
             <h1 class="h1" data-r style="--d:160ms">A bespoke instrument for every market.</h1>
-            <p class="sub" data-r style="--d:260ms">On-chain structured notes, live in minutes. Collateralize, mint, raise USDG, and let Chainlink oracles and automation handle every fixing and coupon.</p>
+            <p class="sub" data-r style="--d:260ms">On-chain structured notes, live in minutes. Collateralize, mint, raise stablecoins, and let oracles and automation handle every fixing and coupon.</p>
           </div>
           <ul class="pains hook">
-            <li data-r style="--d:520ms"><h3>141 underlyings</h3><p>Stocks, crypto, FX and gold, priced by Chainlink.</p></li>
+            <li data-r style="--d:520ms"><h3>155 underlyings</h3><p>Stocks, stock tokens, crypto, FX and gold, priced by Chainlink and Atlas.</p></li>
             <li data-r style="--d:640ms"><h3>One engine</h3><p>Every product is data on one contract, not a new deploy.</p></li>
-            <li data-r style="--d:760ms"><h3>Live on testnet</h3><p>Robinhood Chain testnet. Not audited yet.</p></li>
+            <li data-r style="--d:760ms"><h3>Live on three testnets</h3><p>Robinhood Chain, Base and BNB Chain. Not audited yet.</p></li>
           </ul>
         </div>
       </section>
@@ -373,7 +373,7 @@ svg text { font-family: var(--font-mono); }
       <!-- 2 · Problem -->
       <section class="slide s2" aria-label="Problem"
         data-time="Problem"
-        data-notes="Structured notes are a large, established product, but issuing one is a bank's job: weeks of structuring, a calculation agent the investor has to trust, unsecured issuer credit, and tickets sized for private-bank clients. Meanwhile tokenized stocks are now on-chain, and their holders have no way to raise money against them without selling.">
+        data-notes="Structured notes are a large, established product, but issuing one is a bank's job: weeks of structuring, a calculation agent the investor has to trust, unsecured issuer credit, and tickets sized for private-bank clients. Meanwhile tokenized stocks are now on-chain on several chains, and their holders have no way to raise money against them, or earn a premium on them, without selling.">
         <div class="eyebrow" data-r><b>02</b>The problem</div>
         <h2 class="h2" data-r style="--d:100ms">Structured notes are a bank-only product.</h2>
         <div class="probs">
@@ -384,14 +384,14 @@ svg text { font-family: var(--font-mono); }
         </div>
         <div class="callout" data-r style="--d:700ms">
           <span class="k">And on-chain</span>
-          <p>Tokenized stocks now live on Robinhood Chain. Their holders can't raise against them without selling, and on-chain investors mostly get variable vault yields, not a term sheet.</p>
+          <p>Tokenized stocks now trade on Robinhood Chain, Base and BNB Chain. Their holders can't raise against them or earn on them without selling, and on-chain investors mostly get variable vault yields, not a term sheet.</p>
         </div>
       </section>
 
       <!-- 3 · Solution -->
       <section class="slide s3" aria-label="Solution" data-scene="story"
         data-time="Solution"
-        data-notes="On notes.markets the issuer does the work a bank desk used to do, in minutes. They set the terms, pledge collateral into the note and mint it. Investors subscribe in USDG. Chainlink CRE fixes the strike, reads every observation and runs each payment step on schedule. The issuer funds each payment; if they miss one, the pledged collateral goes to holders, up to its value.">
+        data-notes="On notes.markets the issuer does the work a bank desk used to do, in minutes. They set the terms, pledge collateral into the note and mint it. Investors subscribe in the chain's stablecoin. Chainlink CRE fixes the strike, reads every observation and runs each payment step on schedule. The issuer funds each payment; if they miss one, the pledged collateral goes to holders, up to its value.">
         <div class="sol-head">
           <div class="eyebrow" data-r><b>03</b>The solution</div>
           <h2 class="h2" data-r style="--d:100ms">Issuers raise in minutes. Chainlink runs the note.</h2>
@@ -401,7 +401,7 @@ svg text { font-family: var(--font-mono); }
         </div>
         <ol class="flow">
           <li data-r style="--d:700ms"><span class="k slate">Issuer</span><h3>Collateralize &amp; mint</h3><p>Set the terms, pledge collateral into the note, mint the units.</p></li>
-          <li data-r style="--d:850ms"><span class="k slate">Investors</span><h3>Subscribe</h3><p>USDG in, ERC-20 note units out. Proceeds fund the issuer.</p></li>
+          <li data-r style="--d:850ms"><span class="k slate">Investors</span><h3>Subscribe</h3><p>Stablecoins in, ERC-20 note units out. Proceeds fund the issuer.</p></li>
           <li data-r style="--d:1000ms"><span class="k">Chainlink CRE</span><h3>Fix &amp; pay</h3><p>Strike, every observation and each payment step, on schedule.</p></li>
           <li class="end" data-r style="--d:1150ms"><span class="k risk">If a payment is missed</span><h3>Collateral pays</h3><p>Holders take the pledged collateral, up to its value.</p></li>
         </ol>
@@ -410,13 +410,13 @@ svg text { font-family: var(--font-mono); }
       <!-- 4 · Product -->
       <section class="slide s4" aria-label="Product"
         data-time="Product"
-        data-notes="There are three ways to issue: start from a recent note or a ready-made template, use the product wizard, or describe the note to the AI. Every note is a workflow diagram, BPMN, that a non-programmer can read: it's the source of truth, compiled to the on-chain definition. Investors see the same diagram, with each step's live values, read-only.">
+        data-notes="There are three ways to issue: start from a recent note or a ready-made template, use the product wizard, or describe the note to the AI. The wizard also sets how each price is fixed, and shows how the same terms would have done on past prices. Every note is a workflow diagram, BPMN, that a non-programmer can read: it's the source of truth, compiled to the on-chain definition. Investors see the same diagram, with each step's live values, read-only.">
         <div class="eyebrow" data-r><b>04</b>The product</div>
         <h2 class="h2" data-r style="--d:100ms">Three ways to a term sheet. One readable workflow.</h2>
         <div class="prod">
           <ol class="ways">
             <li data-r style="--d:240ms"><span class="k">Start from a note</span><p>Reuse a recent issuance or a ready-made template; fresh dates, same terms.</p></li>
-            <li data-r style="--d:340ms"><span class="k">Product wizard</span><p>Pick a product type and set coupon, barriers, schedule and collateral.</p></li>
+            <li data-r style="--d:340ms"><span class="k">Product wizard</span><p>Pick a product type and set coupon, barriers, schedule, fixing rule and collateral.</p></li>
             <li data-r style="--d:440ms"><span class="k">Describe it</span><p>The AI drafts the terms and the workflow; missing terms come back as questions.</p></li>
           </ol>
           <figure class="diag" data-r style="--d:360ms">
@@ -454,28 +454,29 @@ svg text { font-family: var(--font-mono); }
       <!-- 5 · Why now -->
       <section class="slide s5" aria-label="Why now"
         data-time="Why now"
-        data-notes="Two things changed. Robinhood's tokenized stocks now live on Robinhood Chain, so a note can take TSLA as collateral and deliver it at maturity on the same chain, with no bridge. And Chainlink CRE makes the calculation and paying agent automatable: it reads the prices and runs each payment step. Any of 141 Chainlink USD prices can be an underlying. Collateral is a separate whitelist, limited to what we can lock up today.">
+        data-notes="Two things changed. Tokenized stocks now exist on Robinhood Chain, Base and BNB Chain, so a note can take a stock token as collateral and deliver it at maturity; collateral can also stay locked on one chain and back a note on another. And the calculation and paying agent can be automated: Chainlink CRE runs each payment step. For Binance's stock tokens, Atlas sets every price around the clock and CoinMarketCap has to agree before it is written. 155 prices can be an underlying. On Base and BNB Chain testnets the stock tokens are our own test copies; the prices are the real mainnet ones.">
         <div class="eyebrow" data-r><b>05</b>Why now</div>
         <h2 class="h2" data-r style="--d:100ms">The stocks are on-chain. The back office can be automated.</h2>
         <div class="now">
           <div class="nowcol" data-r style="--d:240ms">
-            <span class="k">Robinhood Chain</span>
-            <h3>Collateral and delivery on one chain</h3>
-            <p>Robinhood's tokenized stocks live where the note runs. TSLA can back a note and be delivered at maturity, with no bridge.</p>
-            <div class="chips"><span class="k slate">Collateral whitelist</span><span class="chip">USDG</span><span class="chip">WETH</span><span class="chip">TSLA</span><span class="chip">AMZN</span><span class="chip">AMD</span><span class="chip">PLTR</span></div>
+            <span class="k">Robinhood Chain · Base · BNB Chain</span>
+            <h3>Stock tokens where the note runs</h3>
+            <p>A stock token can back a note and be delivered at maturity. Collateral can also stay locked on another chain.</p>
+            <div class="chips"><span class="k slate">Collateral whitelist</span><span class="chip">USDG</span><span class="chip">USDC</span><span class="chip">WETH</span><span class="chip">TSLA</span><span class="chip">AMZN</span><span class="chip">AMD</span><span class="chip">PLTR</span><span class="chip">+13 test copies</span></div>
           </div>
           <div class="nowcol" data-r style="--d:360ms">
-            <span class="k">Chainlink</span>
-            <h3>141 USD prices as underlyings</h3>
-            <svg class="bars" viewBox="0 0 600 196" role="img" aria-label="Underlyings by class: crypto 87, stocks 34, FX 18, metals 2.">
+            <span class="k">Chainlink · Atlas · CoinMarketCap</span>
+            <h3>155 USD prices as underlyings</h3>
+            <svg class="bars" viewBox="0 0 600 196" role="img" aria-label="Underlyings by class: crypto 87, stocks 34, FX 18, stock tokens 14, metals 2.">
               <g font-size="14">
-                <text x="0" y="30" fill="#0E1116">Crypto</text><rect x="110" y="14" width="420" height="22" fill="#12A971"/><text x="540" y="31" fill="#0E1116" font-weight="600">87</text>
-                <text x="0" y="80" fill="#0E1116">Stocks</text><rect x="110" y="64" width="164" height="22" fill="#12A971"/><text x="284" y="81" fill="#0E1116" font-weight="600">34</text>
-                <text x="0" y="130" fill="#0E1116">FX</text><rect x="110" y="114" width="87" height="22" fill="#12A971"/><text x="207" y="131" fill="#0E1116" font-weight="600">18</text>
-                <text x="0" y="180" fill="#0E1116">Metals</text><rect x="110" y="164" width="10" height="22" fill="#12A971"/><text x="130" y="181" fill="#0E1116" font-weight="600">2</text>
+                <text x="0" y="22" fill="#0E1116">Crypto</text><rect x="130" y="6" width="400" height="22" fill="#12A971"/><text x="540" y="23" fill="#0E1116" font-weight="600">87</text>
+                <text x="0" y="60" fill="#0E1116">Stocks</text><rect x="130" y="44" width="156" height="22" fill="#12A971"/><text x="296" y="61" fill="#0E1116" font-weight="600">34</text>
+                <text x="0" y="98" fill="#0E1116">FX</text><rect x="130" y="82" width="83" height="22" fill="#12A971"/><text x="223" y="99" fill="#0E1116" font-weight="600">18</text>
+                <text x="0" y="136" fill="#0E1116">Stock tokens</text><rect x="130" y="120" width="64" height="22" fill="#12A971"/><text x="204" y="137" fill="#0E1116" font-weight="600">14</text>
+                <text x="0" y="174" fill="#0E1116">Metals</text><rect x="130" y="158" width="10" height="22" fill="#12A971"/><text x="150" y="175" fill="#0E1116" font-weight="600">2</text>
               </g>
             </svg>
-            <p>Chainlink CRE reads the prices and runs each payment step: the calculation and paying-agent work, automated.</p>
+            <p>Chainlink CRE runs each payment step. Binance's stock tokens are priced by Atlas, and only when CoinMarketCap agrees.</p>
           </div>
         </div>
       </section>
@@ -483,11 +484,11 @@ svg text { font-family: var(--font-mono); }
       <!-- 6 · Technology -->
       <section class="slide s6t" aria-label="Technology"
         data-time="Technology"
-        data-notes="The moat is the engine. One contract runs every note from a content-addressed definition, so a new product or a new underlying ships as data, without a new contract. Note units are ERC-20 tokens that move only between wallets with a verified email. Payouts are one accumulator per note, so the cost of a coupon doesn't grow with the number of holders. Every product is checked against a reference payoff. The same workflow also compiles to Daml for Canton, our institutional path. It's not audited yet; that's the first use of the round.">
+        data-notes="The moat is the engine. One contract runs every note from a content-addressed definition, so a new product or a new underlying ships as data, without a new contract. Note units are ERC-20 tokens that move only between wallets with a verified email. Payouts are one accumulator per note, so the cost of a coupon doesn't grow with the number of holders. Every product is checked against a reference payoff. Stock-token prices need two sources to agree before they are written, and each note can fix on a median, on the US close, and postpone a check during a violent move. The same workflow also compiles to Daml for Canton, our institutional path. It's not audited yet; that's the first use of the round.">
         <div class="eyebrow" data-r><b>06</b>Technology</div>
         <h2 class="h2" data-r style="--d:100ms">One engine runs every note. Products are data.</h2>
         <div class="stats">
-          <div class="stat" data-r style="--d:300ms"><span class="k">Tests</span><div class="big">391</div><span class="tag">299 unit · 92 contract</span><p>Every product checked against its reference payoff.</p></div>
+          <div class="stat" data-r style="--d:300ms"><span class="k">Tests</span><div class="big">537</div><span class="tag">417 unit · 120 contract</span><p>Every product checked against its reference payoff.</p></div>
           <div class="stat" data-r style="--d:420ms"><span class="k">Gas per coupon</span><div class="big">393k</div><span class="tag">10 or 1,000 holders</span><p>One accumulator per note; holders claim with a receipt.</p></div>
           <div class="stat" data-r style="--d:540ms"><span class="k">New product</span><div class="big word">No redeploy</div><p>A content-addressed definition on the same audited-to-be contract.</p></div>
           <div class="stat" data-r style="--d:660ms"><span class="k">Institutions</span><div class="big word">Daml too</div><p>The same workflow compiles to Daml for Canton.</p></div>
@@ -495,6 +496,7 @@ svg text { font-family: var(--font-mono); }
         <ul class="tech-list" data-r style="--d:800ms">
           <li>ERC-20 note units; transfers only to wallets with a verified email (salted hash on-chain)</li>
           <li>Reports accepted only from the Chainlink forwarder; every price bounds-checked</li>
+          <li>Stock tokens: Atlas sets the price, CoinMarketCap must agree, or the check waits; median, US-close and postponement rules per note</li>
           <li class="warn">Not audited yet: the audit is the first use of the round</li>
         </ul>
       </section>
@@ -502,19 +504,19 @@ svg text { font-family: var(--font-mono); }
       <!-- 7 · Traction -->
       <section class="slide s7t" aria-label="Traction"
         data-time="Traction"
-        data-notes="What's real today: the full product is live on Robinhood Chain testnet. Notes have been issued, subscribed, fixed by Chainlink and run through their schedule, including the missed-payment path, where the note defaults on-chain as designed. An earlier build ran a TSLA note to paid in full. Earlier still, a Solana build of this engine won Best Use of Chainlink CRE at TOKEN2049. No users or revenue yet: this round funds the audit and the first real notes.">
+        data-notes="What's real today: the full product is live on three testnets. Notes have been issued, subscribed, fixed and run through their schedule, including the missed-payment path, where the note defaults on-chain as designed. On BNB Chain, five notes on Binance's stock tokens ran from start price to redemption on Atlas and CoinMarketCap prices. That build finished in the top 5 at BNB Hack Bangkok and won a prize in the CoinMarketCap and Atlas track. Earlier, a Solana build of this engine won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon. No users or revenue yet: this round funds the audit and the first real notes.">
         <div class="eyebrow" data-r><b>07</b>Traction</div>
         <h2 class="h2" data-r style="--d:100ms">Built, live on testnet, and run end to end.</h2>
         <ol class="tl" data-r style="--d:240ms">
-          <li><span class="k">TOKEN2049</span><h3>Best Use of Chainlink CRE</h3><p>Earlier Solana build of the same engine.</p></li>
-          <li><span class="k">24 Oct 2026</span><h3>TSLA note, paid in full</h3><p>Earlier build: strike $372.07 fixed by Chainlink CRE, collateral released.</p></li>
-          <li><span class="k">Oct 2026</span><h3>Robinhood Chain only</h3><p>Engine 0xCba1…D4eE live on testnet; collateral and delivery on one chain.</p></li>
-          <li><span class="k">Oct 2026</span><h3>Default path run</h3><p>Demo notes ran their schedule to a missed payment and defaulted on-chain, as designed.</p></li>
-          <li><span class="k">Now</span><h3>141 underlyings</h3><p>Stocks, crypto, FX and gold; the readable workflow and AI issuance.</p></li>
+          <li><span class="k">TOKEN2049 Origins</span><h3>Best Use of Chainlink CRE</h3><p>Earlier Solana build of the same engine.</p></li>
+          <li><span class="k">24 Oct 2026</span><h3>TSLA note, paid in full</h3><p>Earlier build: strike fixed by Chainlink CRE, collateral released. The default path ran too.</p></li>
+          <li><span class="k">Nov 2026</span><h3>Three chains live</h3><p>Robinhood Chain, Base and BNB Chain testnets; cross-chain collateral built.</p></li>
+          <li><span class="k">Nov 2026</span><h3>Stock-token notes, end to end</h3><p>Five notes on BNB Chain, priced by Atlas and confirmed by CoinMarketCap.</p></li>
+          <li><span class="k">27 Nov 2026</span><h3>BNB Hack Bangkok</h3><p>Top 5, and prize winner in the CoinMarketCap × Atlas track.</p></li>
         </ol>
         <div class="livebar" data-r style="--d:600ms">
           <div><span class="k slate">App</span><b>notes.markets</b><span>live, open to any verified wallet</span></div>
-          <div><span class="k slate">Chain</span><b>Robinhood Chain testnet</b><span>chain id 46630</span></div>
+          <div><span class="k slate">Chains</span><b>Three testnets</b><span>Robinhood Chain, Base, BNB Chain</span></div>
           <div><span class="k slate">Library</span><b>8 ready-made notes</b><span>plus the wizard and AI issuance</span></div>
         </div>
         <p class="honest" data-r style="--d:700ms">No users, volume or revenue yet. Testnet only, not audited.</p>
@@ -551,12 +553,12 @@ svg text { font-family: var(--font-mono); }
       <!-- 9 · Go-to-market -->
       <section class="slide s9" aria-label="Go-to-market"
         data-time="Go-to-market"
-        data-notes="We start with crypto-native issuers: treasuries, market makers, funds and tokenized-stock holders who want to raise against what they hold. We issue the first notes in-house so the marketplace opens with supply. Next, desks and communities structuring notes for their own clients, where they're permitted to. Retail comes later, only through licensed partners, and Canton is the path to institutions.">
+        data-notes="We start with whoever already holds stock tokens or crypto: exchanges, market makers, treasuries and funds. Issuing a note against a holding raises cash and pays the issuer back less if the stock falls, so the holder is naturally hedged and needs no hedging desk. We issue the first notes in-house so the marketplace opens with supply. Next, TradFi desks, family offices and corporate treasuries issuing their own notes, where they're permitted to. Retail comes later, only through licensed partners, and Canton is the path to institutions.">
         <div class="eyebrow" data-r><b>09</b>Go-to-market</div>
         <h2 class="h2" data-r style="--d:100ms">Issuers first. Supply brings the investors.</h2>
         <ol class="gtm">
-          <li data-r style="--d:240ms"><span class="k">Now</span><h3>Crypto-native issuers</h3><p>Treasuries, market makers, funds and tokenized-stock holders raising USDG against what they hold.</p><span class="tag ok">In-house notes bootstrap supply</span></li>
-          <li data-r style="--d:360ms"><span class="k">Next</span><h3>Desks and communities</h3><p>Structuring notes for their own clients, where they are permitted to offer them.</p><span class="tag">Embedded in wallets and frontends</span></li>
+          <li data-r style="--d:240ms"><span class="k">Now</span><h3>Holders of stock tokens and crypto</h3><p>Exchanges, market makers, treasuries and funds raising against what they hold, hedged by the holding itself.</p><span class="tag ok">In-house notes bootstrap supply</span></li>
+          <li data-r style="--d:360ms"><span class="k">Next</span><h3>Desks, family offices, treasuries</h3><p>Issuing their own notes for their clients, where they are permitted to offer them.</p><span class="tag">Embedded in wallets and frontends</span></li>
           <li data-r style="--d:480ms"><span class="k">Later</span><h3>Retail via licensed partners</h3><p>Eligibility and jurisdiction rules applied by a regulated partner.</p><span class="tag">Partner-led</span></li>
           <li data-r style="--d:600ms"><span class="k">Institutions</span><h3>Canton Network</h3><p>The same workflow compiles to Daml; we're Canton validators already.</p><span class="tag">Parallel track</span></li>
         </ol>
@@ -566,29 +568,29 @@ svg text { font-family: var(--font-mono); }
       <!-- 10 · Market -->
       <section class="slide s10" aria-label="Market"
         data-time="Market"
-        data-notes="Structured products are one of the largest product lines in private banking: about 1.94 trillion dollars sold worldwide in 2025, nearly triple 2021, and about 2.55 trillion outstanding, per Structured Retail Products. The US alone issued about 225 billion dollars of structured notes last year. None of it is on-chain. Meanwhile tokenized stocks went from 32 million to almost a billion dollars in twelve months. notes.markets sits where those meet: the bank product, issued on-chain against tokenized collateral.">
+        data-notes="Structured products are one of the largest product lines in private banking: about 1.94 trillion dollars sold worldwide in 2025, nearly triple 2021, and about 2.55 trillion outstanding, per Structured Retail Products. The US alone issued about 225 billion dollars of structured notes last year. None of it is on-chain. Meanwhile tokenized stocks grew from under a billion dollars to about three billion during 2026. notes.markets sits where those meet: the bank product, issued on-chain against tokenized collateral.">
         <div class="eyebrow" data-r><b>10</b>Market</div>
         <h2 class="h2" data-r style="--d:100ms">A $2 trillion bank product, not yet on-chain.</h2>
         <div class="stats" data-r style="--d:240ms">
           <div class="stat"><span class="big" style="font-size:80px">$1.94T</span><p>Structured products sold worldwide in 2025, up from $691B in 2021.<sup>1</sup></p></div>
           <div class="stat"><span class="big" style="font-size:80px">$2.55T</span><p>Structured products outstanding, globally.<sup>2</sup></p></div>
           <div class="stat"><span class="big" style="font-size:80px">~$225B</span><p>US structured notes issued in 2025.<sup>3</sup></p></div>
-          <div class="stat"><span class="big" style="font-size:80px">$963M</span><p>Tokenized equities, Jan 2026, up from $32M a year earlier: the collateral side.<sup>4</sup></p></div>
+          <div class="stat"><span class="big" style="font-size:80px">~$3B</span><p>Tokenized equities, Sept 2026, up from under $1B in January: the collateral side.<sup>4</sup></p></div>
         </div>
-        <p class="foot-note" data-r style="--d:500ms">1 Structured Retail Products, 30 Oct 2026. 2 SRP via Numerix, 6 May 2026. 3 TP ICAP via Markets Media, 6 Mar 2026. 4 Sentora and DL Research via Yahoo Finance, 1 Feb 2026.</p>
+        <p class="foot-note" data-r style="--d:500ms">1 Structured Retail Products, 30 Oct 2026. 2 SRP via Numerix, 6 May 2026. 3 TP ICAP via Markets Media, 6 Mar 2026. 4 RWA.xyz data via KuCoin News, Sept 2026.</p>
       </section>
 
       <!-- 11 · Roadmap -->
       <section class="slide s11" aria-label="Roadmap"
         data-time="Roadmap"
-        data-notes="The roadmap is short. First the independent audit. Then mainnet on Robinhood Chain with our own notes as the first supply. Then collateral on other chains, as a future extension. And in parallel, the institutional path on Canton, where the same workflow already compiles to Daml.">
+        data-notes="The roadmap is short. First the independent audit. Then mainnet with the real stock tokens, with our own notes as the first supply. Then the first outside issuers: holders of stock tokens. And in parallel, the institutional path on Canton, where the same workflow already compiles to Daml.">
         <div class="eyebrow" data-r><b>11</b>Roadmap</div>
-        <h2 class="h2" data-r style="--d:100ms">Audit, mainnet, then wider collateral.</h2>
+        <h2 class="h2" data-r style="--d:100ms">Audit, mainnet, then the first issuers.</h2>
         <ol class="road" data-r style="--d:240ms">
-          <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine, app, CRE automation, 141 underlyings, AI issuance.</p></li>
+          <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine and app on three chains, 155 underlyings, two-source prices, AI issuance.</p></li>
           <li><span class="k">1</span><h3>Independent audit</h3><p>The engine and the note token.</p></li>
-          <li><span class="k">2</span><h3>Mainnet, Robinhood Chain</h3><p>In-house notes first, then outside issuers.</p></li>
-          <li><span class="k">3</span><h3>Collateral on other chains</h3><p>A future extension; Robinhood Chain stays home.</p></li>
+          <li><span class="k">2</span><h3>Mainnet, real stock tokens</h3><p>Robinhood Chain and BNB Chain; in-house notes first.</p></li>
+          <li><span class="k">3</span><h3>First outside issuers</h3><p>Holders of stock tokens: exchanges, market makers, treasuries.</p></li>
           <li><span class="k">Parallel</span><h3>Institutions on Canton</h3><p>The same workflows, compiled to Daml.</p></li>
         </ol>
       </section>
@@ -596,14 +598,14 @@ svg text { font-family: var(--font-mono); }
       <!-- 12 · Team & ask -->
       <section class="slide s12" aria-label="Team and ask" data-scene="close"
         data-time="Team &amp; ask"
-        data-notes="I'm Kwang, the solo founder. I was involved in the MAS Project Guardian tokenized structured note pilot at Marketnode, built the earlier version that won Best Use of Chainlink CRE at TOKEN2049, and run a Canton Network validator from the Canton accelerator. I'm raising a 500 thousand dollar pre-seed for the audit, the mainnet launch, and in-house issuance to bootstrap liquidity.">
+        data-notes="I'm Kwang, the solo founder. I was involved in the MAS Project Guardian tokenized structured note pilot at Marketnode, built the earlier version that won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon and the build that won a prize in the CoinMarketCap and Atlas track at BNB Hack Bangkok, and run a Canton Network validator from the Canton accelerator. I'm raising a 500 thousand dollar pre-seed for the audit, the mainnet launch, and in-house issuance to bootstrap liquidity.">
         <div class="eyebrow" data-r><b>12</b>Team &amp; ask</div>
         <div class="raise">
           <div class="raise-l">
             <h2 class="h2" data-r style="--d:100ms">Raising a $500k pre-seed.</h2>
             <div class="facts">
               <div class="fact" data-r style="--d:260ms"><span class="k">Kwang · solo founder</span><p>Involved in the MAS Project Guardian tokenized structured note pilot at Marketnode.</p></div>
-              <div class="fact" data-r style="--d:340ms"><span class="k">Built it</span><p>Best Use of Chainlink CRE, TOKEN2049 (earlier build). Every line of this product.</p></div>
+              <div class="fact" data-r style="--d:340ms"><span class="k">Built it</span><p>Best Use of Chainlink CRE, TOKEN2049 Origins (earlier build). Top 5 and Atlas track prize, BNB Hack Bangkok 2026.</p></div>
               <div class="fact" data-r style="--d:420ms"><span class="k">Institutional path</span><p>Canton Network validator, from the Canton accelerator.</p></div>
               <div class="fact" data-r style="--d:500ms"><span class="k">Use of funds</span><p>Independent audit, mainnet launch, and in-house issuance to bootstrap liquidity.</p></div>
             </div>
@@ -612,7 +614,7 @@ svg text { font-family: var(--font-mono); }
         </div>
         <div class="close" data-r style="--d:800ms">
           <span class="wordmark xl" aria-label="notes.markets"><svg viewBox="0 0 100 108" aria-hidden="true"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text" aria-hidden="true"><b>notes</b><i></i><span>markets</span></span></span>
-          <span class="live"><i></i>notes.markets · live on Robinhood Chain testnet · not audited</span>
+          <span class="live"><i></i>notes.markets · live on three testnets · not audited</span>
         </div>
       </section>
 
