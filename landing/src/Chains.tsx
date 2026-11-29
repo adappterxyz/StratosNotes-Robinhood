@@ -149,10 +149,10 @@ const stocksOn = (c: NoteChain) =>
     .filter((x) => x.token && x.symbol !== 'USD' && x.symbol !== 'ETH')
     .map((x) => x.token as string);
 
-/** Each chain's mark for a dark ground. BNB Chain's official logo carries its own name. */
+/** Each chain's mark in its own brand colour. BNB Chain's official logo carries its own name. */
 const MARK: Record<NoteChain, { src: string; h: number; named?: boolean }> = {
-  'robinhood-testnet': { src: '/logos/robinhood-chain.svg', h: 26 },
-  'base-sepolia': { src: '/logos/base-white.svg', h: 20 },
+  'robinhood-testnet': { src: '/logos/robinhood-icon.png', h: 26 },
+  'base-sepolia': { src: '/logos/base-blue.svg', h: 22 },
   'bnb-testnet': { src: '/logos/bnb-chain.svg', h: 20, named: true },
 };
 
