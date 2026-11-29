@@ -301,31 +301,107 @@ export function ForIssuers() {
     ['Automated operations', 'Chainlink runs every price check and payment.'],
     ['Onchain distribution', 'Any verified wallet can subscribe, on three chains.'],
   ];
+  // For a holder of stock tokens: issuing a note against borrowing on them or trading options. Each cell is a
+  // verdict word and a short reason; the note's column is the highlighted one.
+  type Cell = [tone: 'y' | 'no' | 'mid', word: string, why?: string];
+  const rows: Array<[string, Cell, Cell, Cell]> = [
+    [
+      'Cash now, without selling',
+      ['y', 'Yes', 'the full amount subscribed'],
+      ['no', 'No', 'a small premium only'],
+      ['y', 'Yes', 'the amount borrowed'],
+    ],
+    [
+      'Repay less if the stock collapses',
+      ['y', 'Yes', 'below the barrier'],
+      ['mid', 'At a price', 'only by buying puts'],
+      ['no', 'No', 'the full loan is owed'],
+    ],
+    [
+      'No overnight liquidation',
+      ['y', 'Yes', 'checked on set dates, with time to top up'],
+      ['y', 'Yes'],
+      ['no', 'No', 'liquidated on any sharp drop'],
+    ],
+    [
+      'Works on stock tokens today',
+      ['y', 'Yes', 'on testnet, on three chains'],
+      ['no', 'Barely', 'almost no on-chain market'],
+      ['mid', 'Partly', 'a few tokens, a few venues'],
+    ],
+  ];
+  const heads = ['Issue a note', 'Options', 'Backed loan'];
   return (
-    <section id="issuers" className="snap">
-      <div className="wrap">
-        <div className="section-head" data-reveal>
-          <span className="eyebrow">For issuers</span>
-          <h2>Raise against what you already hold.</h2>
-          <div className="hero-cta">
-            <a href={ISSUE_URL} className="btn btn-primary btn-lg">
-              Issue a note
-            </a>
-          </div>
-        </div>
-        <div className="cards4">
-          {cards.map(([t, p]) => (
-            <div key={t} className="card" data-reveal>
-              <h3>{t}</h3>
-              <p>{p}</p>
+    <>
+      <section id="issuers" className="snap">
+        <div className="wrap">
+          <div className="section-head" data-reveal>
+            <span className="eyebrow">For issuers</span>
+            <h2>Raise against what you already hold.</h2>
+            <div className="hero-cta">
+              <a href={ISSUE_URL} className="btn btn-primary btn-lg">
+                Issue a note
+              </a>
             </div>
-          ))}
+          </div>
+          <div className="cards4">
+            {cards.map(([t, p]) => (
+              <div key={t} className="card" data-reveal>
+                <h3>{t}</h3>
+                <p>{p}</p>
+              </div>
+            ))}
+          </div>
+          <p className="fine" data-reveal>
+            You remain responsible for where and to whom you offer a note.
+          </p>
         </div>
-        <p className="fine" data-reveal>
-          You remain responsible for where and to whom you offer a note.
-        </p>
-      </div>
-    </section>
+      </section>
+      <section id="why-a-note" className="snap">
+        <div className="wrap">
+          <div className="section-head" data-reveal>
+            <span className="eyebrow">Why a note</span>
+            <h2>A loan with a floor.</h2>
+            <p>
+              For a holder of stock tokens, a note is the only one of the three that gives cash, downside protection and
+              the upside together.
+            </p>
+          </div>
+          <div
+            className="cmp"
+            role="table"
+            aria-label="Issuing a note compared with options and a backed loan"
+            data-reveal
+          >
+            <div className="cmp-row cmp-head" role="row">
+              <span role="columnheader">For a holder of stock tokens</span>
+              {heads.map((h, i) => (
+                <span key={h} role="columnheader" className={i === 0 ? 'note' : undefined}>
+                  {h}
+                </span>
+              ))}
+            </div>
+            {rows.map(([q, ...cells]) => (
+              <div key={q} className="cmp-row" role="row">
+                <span className="cmp-q" role="rowheader">
+                  {q}
+                </span>
+                {cells.map(([tone, word, why], i) => (
+                  <span key={heads[i]} role="cell" className={i === 0 ? 'note' : undefined} data-label={heads[i]}>
+                    <b className={tone}>{word}</b>
+                    {why}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+          <p className="fine" data-reveal>
+            The cost: a coupon, more collateral than is raised, and investors must subscribe. Availability of options
+            and loans on stock tokens is our reading of the market, November 2026. Testnet only.
+          </p>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -337,7 +413,7 @@ export function Faq() {
     ],
     [
       'Where do the prices come from?',
-      'Chainlink price feeds. The same feed sets the start price and decides every coupon and repayment.',
+      "Chainlink price feeds. For Binance's stock tokens, Atlas sets the price and it is used only when CoinMarketCap agrees. The same source sets the start price and decides every coupon and repayment.",
     ],
     [
       'Can I lose money?',

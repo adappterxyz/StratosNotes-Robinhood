@@ -3369,3 +3369,86 @@ h2 {
     scroll-margin-top: 0;
   }
 }
+
+/* Why a note: issuing a note against options and a backed loan. The note's column is the highlighted one. */
+.cmp {
+  border-top: 2px solid var(--ink);
+}
+.cmp-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.25fr 1fr 1fr;
+  border-bottom: 1px solid var(--border);
+}
+.cmp-row > span {
+  padding: 14px 18px;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  color: var(--text-soft);
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+.cmp-row > .cmp-q {
+  padding-left: 0;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 17px;
+}
+.cmp-row > .note {
+  background: rgba(18, 169, 113, 0.1);
+  border-left: 3px solid var(--signal);
+  color: var(--text);
+}
+.cmp-head > span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding-block: 10px;
+}
+.cmp-head > span:first-child {
+  padding-left: 0;
+}
+.cmp-head > .note {
+  color: var(--signal-ink);
+  font-weight: 600;
+}
+.cmp-row b {
+  font-size: 17px;
+  font-weight: 700;
+}
+.cmp-row b.y {
+  color: var(--signal-ink);
+}
+.cmp-row b.no {
+  color: var(--down);
+}
+.cmp-row b.mid {
+  color: var(--amber);
+}
+/* Phone: each question is a block, with the three answers under it, each named. */
+@media (max-width: 760px) {
+  .cmp-head {
+    display: none;
+  }
+  .cmp-row {
+    grid-template-columns: 1fr;
+    padding: 12px 0;
+  }
+  .cmp-row > span {
+    padding: 6px 12px;
+    font-size: 14.5px;
+  }
+  .cmp-row > .cmp-q {
+    padding: 0 0 6px;
+  }
+  .cmp-row > span[data-label]::before {
+    content: attr(data-label);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+}
