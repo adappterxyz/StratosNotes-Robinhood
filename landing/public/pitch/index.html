@@ -312,6 +312,27 @@ svg text { font-family: var(--font-mono); }
 .bm .fee small { display: block; font-family: var(--font-mono); font-size: 15px; letter-spacing: .02em; font-weight: 500; color: var(--slate); margin-top: 10px; }
 .bmchart svg { width: 100%; height: auto; display: block; }
 .foot-note { font-size: 16px; color: var(--muted); margin-top: 12px; }
+/* Comparison: a note against options and a backed loan; the note's column is the highlighted one. */
+.cmp { display: grid; grid-template-columns: 1.2fr 1.25fr 1fr 1fr; border-top: 2px solid var(--ink); margin-top: 8px; }
+.cmp > div { padding: 15px 20px; border-bottom: 1px solid var(--border); font-size: 18px; line-height: 1.35; color: var(--slate); display: grid; gap: 3px; align-content: center; }
+.cmp .hd { font-family: var(--font-mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding-block: 11px; }
+.cmp .q { padding-left: 0; color: var(--ink); font-weight: 600; font-size: 20px; letter-spacing: -0.01em; }
+.cmp .n { background: rgba(18, 169, 113, .1); border-left: 3px solid var(--signal); color: var(--ink); }
+.cmp .hd.n { color: var(--signal-ink); font-weight: 600; }
+.cmp .hd.q { font-size: 13px; font-weight: 400; letter-spacing: .14em; color: var(--muted); }
+.cmp b { font-weight: 700; font-size: 20px; }
+.cmp b.y { color: var(--signal-ink); }
+.cmp b.no { color: var(--down); }
+.cmp b.mid { color: var(--amber); }
+.cmp-line { font-size: 22px; line-height: 1.35; letter-spacing: -0.01em; font-weight: 600; }
+.cmp-line span { color: var(--signal-ink); }
+@media (max-width: 760px) {
+  .cmp > div { padding: 8px 6px; font-size: 12px; }
+  .cmp .n { padding-left: 6px; }
+  .cmp .q, .cmp b { font-size: 13px; }
+  .cmp .hd { font-size: 9px; letter-spacing: .06em; }
+  .cmp-line { font-size: 17px; }
+}
 .gtm { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .gtm li { background: var(--paper); padding: 22px 24px 24px; display: grid; gap: 10px; align-content: start; }
 .gtm h3 { font-size: 24px; line-height: 1.15; letter-spacing: -0.01em; font-weight: 700; }
@@ -550,11 +571,27 @@ svg text { font-family: var(--font-mono); }
         <p class="foot-note" data-r style="--d:500ms">In-house issuance pays no platform fee. Bank range is an approximate industry figure.</p>
       </section>
 
-      <!-- 9 · Go-to-market -->
+      <!-- 9 · Why a note -->
+      <section class="slide scmp" aria-label="Why a note"
+        data-time="Why a note"
+        data-notes="Why would a holder of stock tokens issue a note, when they could borrow against the tokens or trade options? Three things. Like a loan, the note gives cash now without selling. Unlike a loan, the issuer repays less if the stock collapses, and collateral is checked on set dates with time to top up, so there is no overnight liquidation. And unlike options, it works on stock tokens today and raises real money. The honest costs: a coupon, more collateral than is raised, and investors have to subscribe.">
+        <div class="eyebrow" data-r><b>09</b>Why a note</div>
+        <h2 class="h2" data-r style="--d:100ms">A loan with a floor, on tokens that have no options market.</h2>
+        <div class="cmp" data-r style="--d:240ms">
+          <div class="hd q">For a holder of stock tokens</div><div class="hd n">Issue a note</div><div class="hd">Options</div><div class="hd">Backed loan</div>
+          <div class="q">Cash now, without selling</div><div class="n"><b class="y">Yes</b>the full amount subscribed</div><div><b class="no">No</b>a small premium only</div><div><b class="y">Yes</b>the amount borrowed</div>
+          <div class="q">Repay less if the stock collapses</div><div class="n"><b class="y">Yes</b>below the barrier</div><div><b class="mid">At a price</b>only by buying puts</div><div><b class="no">No</b>the full loan is owed</div>
+          <div class="q">No overnight liquidation</div><div class="n"><b class="y">Yes</b>checked on set dates, with time to top up</div><div><b class="y">Yes</b></div><div><b class="no">No</b>liquidated on any sharp drop</div>
+          <div class="q">Works on stock tokens today</div><div class="n"><b class="y">Yes</b>on testnet, on three chains</div><div><b class="no">Barely</b>almost no on-chain market</div><div><b class="mid">Partly</b>a few tokens, a few venues</div>
+        </div>
+        <p class="cmp-line" data-r style="--d:420ms">The only one of the three that gives a holder <span>cash, downside protection and the upside</span> together.</p>
+        <p class="foot-note" data-r style="--d:520ms">The cost: a coupon, more collateral than is raised, and investors must subscribe. Availability of options and loans on stock tokens is our reading of the market, Nov 2026.</p>
+      </section>
+      <!-- 10 · Go-to-market -->
       <section class="slide s9" aria-label="Go-to-market"
         data-time="Go-to-market"
         data-notes="We start with whoever already holds stock tokens or crypto: exchanges, market makers, treasuries and funds. Issuing a note against a holding raises cash and pays the issuer back less if the stock falls, so the holder is naturally hedged and needs no hedging desk. We issue the first notes in-house so the marketplace opens with supply. Next, TradFi desks, family offices and corporate treasuries issuing their own notes, where they're permitted to. Retail comes later, only through licensed partners, and Canton is the path to institutions.">
-        <div class="eyebrow" data-r><b>09</b>Go-to-market</div>
+        <div class="eyebrow" data-r><b>10</b>Go-to-market</div>
         <h2 class="h2" data-r style="--d:100ms">Issuers first. Supply brings the investors.</h2>
         <ol class="gtm">
           <li data-r style="--d:240ms"><span class="k">Now</span><h3>Holders of stock tokens and crypto</h3><p>Exchanges, market makers, treasuries and funds raising against what they hold, hedged by the holding itself.</p><span class="tag ok">In-house notes bootstrap supply</span></li>
@@ -569,7 +606,7 @@ svg text { font-family: var(--font-mono); }
       <section class="slide s10" aria-label="Market"
         data-time="Market"
         data-notes="Structured products are one of the largest product lines in private banking: about 1.94 trillion dollars sold worldwide in 2025, nearly triple 2021, and about 2.55 trillion outstanding, per Structured Retail Products. The US alone issued about 225 billion dollars of structured notes last year. None of it is on-chain. Meanwhile tokenized stocks grew from under a billion dollars to about three billion during 2026. notes.markets sits where those meet: the bank product, issued on-chain against tokenized collateral.">
-        <div class="eyebrow" data-r><b>10</b>Market</div>
+        <div class="eyebrow" data-r><b>11</b>Market</div>
         <h2 class="h2" data-r style="--d:100ms">A $2 trillion bank product, not yet on-chain.</h2>
         <div class="stats" data-r style="--d:240ms">
           <div class="stat"><span class="big" style="font-size:80px">$1.94T</span><p>Structured products sold worldwide in 2025, up from $691B in 2021.<sup>1</sup></p></div>
@@ -584,7 +621,7 @@ svg text { font-family: var(--font-mono); }
       <section class="slide s11" aria-label="Roadmap"
         data-time="Roadmap"
         data-notes="The roadmap is short. First the independent audit. Then mainnet with the real stock tokens, with our own notes as the first supply. Then the first outside issuers: holders of stock tokens. And in parallel, the institutional path on Canton, where the same workflow already compiles to Daml.">
-        <div class="eyebrow" data-r><b>11</b>Roadmap</div>
+        <div class="eyebrow" data-r><b>12</b>Roadmap</div>
         <h2 class="h2" data-r style="--d:100ms">Audit, mainnet, then the first issuers.</h2>
         <ol class="road" data-r style="--d:240ms">
           <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine and app on three chains, 155 underlyings, two-source prices, AI issuance.</p></li>
@@ -599,7 +636,7 @@ svg text { font-family: var(--font-mono); }
       <section class="slide s12" aria-label="Team and ask" data-scene="close"
         data-time="Team &amp; ask"
         data-notes="I'm Kwang, the solo founder. I was involved in the MAS Project Guardian tokenized structured note pilot at Marketnode, built the earlier version that won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon and the build that won a prize in the CoinMarketCap and Atlas track at BNB Hack Bangkok, and run a Canton Network validator from the Canton accelerator. I'm raising a 500 thousand dollar pre-seed for the audit, the mainnet launch, and in-house issuance to bootstrap liquidity.">
-        <div class="eyebrow" data-r><b>12</b>Team &amp; ask</div>
+        <div class="eyebrow" data-r><b>13</b>Team &amp; ask</div>
         <div class="raise">
           <div class="raise-l">
             <h2 class="h2" data-r style="--d:100ms">Raising a $500k pre-seed.</h2>
@@ -620,7 +657,7 @@ svg text { font-family: var(--font-mono); }
 
       <div class="chrome" aria-hidden="true">
         <span class="wordmark" id="chrome-mark"><svg viewBox="0 0 100 108"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text"><b>notes</b><i></i><span>markets</span></span></span>
-        <span class="counter" id="counter">1 / 12</span>
+        <span class="counter" id="counter">1 / 13</span>
       </div>
       <div class="progress" aria-hidden="true"><i id="bar"></i></div>
     </main>
@@ -629,7 +666,7 @@ svg text { font-family: var(--font-mono); }
 
 <nav class="controls" aria-label="Slide controls">
   <button class="ctl" id="prev" type="button" aria-label="Previous slide">←</button>
-  <span class="ctl-count" id="ctl-count" aria-live="polite">1 / 12</span>
+  <span class="ctl-count" id="ctl-count" aria-live="polite">1 / 13</span>
   <button class="ctl" id="next" type="button" aria-label="Next slide">→</button>
   <button class="ctl" id="notes-btn" type="button" aria-pressed="false">Notes <kbd>N</kbd></button>
   <button class="ctl ctl-hide-sm" id="present-btn" type="button" aria-pressed="false">Present <kbd>F</kbd></button>
