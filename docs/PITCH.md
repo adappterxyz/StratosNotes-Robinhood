@@ -64,11 +64,20 @@ chain id 46630; 8 ready-made notes. No users, volume or revenue yet.
 USD 50 a period) · every fee on the term sheet, versus roughly 1–3% embedded in a bank note (approximate industry
 range, say "roughly"). In-house issuance pays no platform fee.
 
-**9 · Go-to-market.** Issuers first; supply brings the investors. Now: crypto-native issuers (treasuries, market
-makers, funds, tokenized-stock holders), with in-house notes to bootstrap supply · Next: desks and communities
-structuring for their own clients, where permitted, embedded in wallets and frontends · Later: retail only via
-licensed partners · Parallel: institutions on Canton. Metrics: notional issued, repeat issuers, subscribers per note,
-on-time funding rate, CRE report success.
+**Access.** Anyone with the collateral can issue; anyone with a wallet can invest. To issue: pledge stock tokens or
+stablecoins, set terms from a template, the wizard or one sentence, no hedging desk (the holding is the hedge). To
+invest: subscribe from a wallet with stablecoins, see collateral, terms and fees on-chain first, hold a standard
+token that is paid automatically. Reach: the notes.markets marketplace (live), then wallets and exchange apps,
+licensed partners for retail, Canton for institutions. Say the limit: open on testnet today; on mainnet, access
+follows each market's rules, professional participants first.
+
+**Go-to-market.** Start where the collateral already sits. 1 Seed: our own notes on mainnet, fee-free, so the
+marketplace opens with supply and a payment record · 2 Wedge: holders of stock tokens (exchanges, market makers,
+treasuries, funds, large holders), reached directly: cash without selling, less to repay if the stock falls ·
+3 Expand: TradFi desks, family offices and corporate treasuries issuing for their own clients, where permitted ·
+4 Distribute: wallets and exchange apps list the notes; licensed partners for retail; Canton for institutions.
+Every note that pays on time is the sales material for the next issuer. Metrics: notional issued, repeat issuers,
+subscribers per note, on-time funding rate.
 
 **10 · Market.** A $2 trillion bank product, not yet on-chain.
 - $1.94T structured products sold worldwide in 2025, up from $691B in 2021

@@ -333,6 +333,13 @@ svg text { font-family: var(--font-mono); }
   .cmp .hd { font-size: 9px; letter-spacing: .06em; }
   .cmp-line { font-size: 17px; }
 }
+.acc { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.acc .side { border: 1px solid var(--border-strong); border-radius: 12px; background: var(--white); padding: 20px 26px 22px; display: grid; gap: 12px; align-content: start; }
+.acc .was { max-width: none; font-size: 17px; line-height: 1.4; color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.acc .was b { display: block; font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 400; margin-bottom: 3px; }
+.acc ul { list-style: none; display: grid; gap: 9px; }
+.acc li { font-size: 18px; line-height: 1.4; color: var(--slate); padding-left: 18px; border-left: 3px solid var(--signal); }
+.acc li b { color: var(--ink); font-weight: 700; }
 .gtm { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .gtm li { background: var(--paper); padding: 22px 24px 24px; display: grid; gap: 10px; align-content: start; }
 .gtm h3 { font-size: 24px; line-height: 1.15; letter-spacing: -0.01em; font-weight: 700; }
@@ -351,7 +358,7 @@ svg text { font-family: var(--font-mono); }
 .s12 .facts { grid-template-columns: 1fr 1fr; }
 @media (max-width: 760px) {
   .s1 .h1 { font-size: 40px; }
-  .probs, .now, .prod, .bm, .tl, .gtm, .road, .callout, .livebar { grid-template-columns: 1fr; }
+  .probs, .now, .prod, .bm, .tl, .gtm, .acc, .road, .callout, .livebar { grid-template-columns: 1fr; }
   .prob, .prob + .prob, .nowcol, .nowcol + .nowcol, .tl li, .tl li + li { padding: 18px 0; border-left: 0; }
   .prob + .prob, .nowcol + .nowcol, .tl li + li { border-top: 1px solid var(--border); }
   .tl li::before, .tl li + li::before { display: none; }
@@ -587,26 +594,57 @@ svg text { font-family: var(--font-mono); }
         <p class="cmp-line" data-r style="--d:420ms">The only one of the three that gives a holder <span>cash, downside protection and the upside</span> together.</p>
         <p class="foot-note" data-r style="--d:520ms">The cost: a coupon, more collateral than is raised, and investors must subscribe. Availability of options and loans on stock tokens is our reading of the market, Nov 2026.</p>
       </section>
-      <!-- 10 · Go-to-market -->
-      <section class="slide s9" aria-label="Go-to-market"
-        data-time="Go-to-market"
-        data-notes="We start with whoever already holds stock tokens or crypto: exchanges, market makers, treasuries and funds. Issuing a note against a holding raises cash and pays the issuer back less if the stock falls, so the holder is naturally hedged and needs no hedging desk. We issue the first notes in-house so the marketplace opens with supply. Next, TradFi desks, family offices and corporate treasuries issuing their own notes, where they're permitted to. Retail comes later, only through licensed partners, and Canton is the path to institutions.">
-        <div class="eyebrow" data-r><b>10</b>Go-to-market</div>
-        <h2 class="h2" data-r style="--d:100ms">Issuers first. Supply brings the investors.</h2>
-        <ol class="gtm">
-          <li data-r style="--d:240ms"><span class="k">Now</span><h3>Holders of stock tokens and crypto</h3><p>Exchanges, market makers, treasuries and funds raising against what they hold, hedged by the holding itself.</p><span class="tag ok">In-house notes bootstrap supply</span></li>
-          <li data-r style="--d:360ms"><span class="k">Next</span><h3>Desks, family offices, treasuries</h3><p>Issuing their own notes for their clients, where they are permitted to offer them.</p><span class="tag">Embedded in wallets and frontends</span></li>
-          <li data-r style="--d:480ms"><span class="k">Later</span><h3>Retail via licensed partners</h3><p>Eligibility and jurisdiction rules applied by a regulated partner.</p><span class="tag">Partner-led</span></li>
-          <li data-r style="--d:600ms"><span class="k">Institutions</span><h3>Canton Network</h3><p>The same workflow compiles to Daml; we're Canton validators already.</p><span class="tag">Parallel track</span></li>
-        </ol>
-        <div class="metrics" data-r style="--d:760ms"><span class="k slate">We'll measure</span><span>Notional issued</span><span>Repeat issuers</span><span>Subscribers per note</span><span>On-time funding rate</span><span>CRE report success</span></div>
+      <!-- 10 · Access -->
+      <section class="slide sacc" aria-label="Access"
+        data-time="Access"
+        data-notes="This is the opening in one slide. At a bank, issuing a note takes a structuring desk, a balance sheet and a hedging desk, and buying one takes a private-bank account. Here, the issuer needs only the collateral: they pledge stock tokens or stablecoins, set terms from a template, the wizard or a sentence, and the note is live in minutes. The investor needs only a wallet and stablecoins: they subscribe on the marketplace, see the collateral locked in the note, and are paid automatically. The unit is a standard token, so it can sit in any wallet. Be clear about the limit: this is open on testnet today. On mainnet, who may issue and buy follows each market's rules, professional participants first and retail only through licensed partners.">
+        <div class="eyebrow" data-r><b>10</b>Access</div>
+        <h2 class="h2" data-r style="--d:100ms">Anyone with the collateral can issue. Anyone with a wallet can invest.</h2>
+        <div class="acc">
+          <div class="side" data-r style="--d:240ms">
+            <span class="k">To issue</span>
+            <p class="was"><b>At a bank</b>A structuring desk, a balance sheet, a hedging desk and weeks of paperwork.</p>
+            <ul>
+              <li><b>Pledge what you hold.</b> Stock tokens or stablecoins, locked in the note.</li>
+              <li><b>Set terms in minutes.</b> From a template, the wizard, or one sentence to the AI.</li>
+              <li><b>No hedging desk.</b> The holding is the hedge; Chainlink runs every check and payment.</li>
+            </ul>
+          </div>
+          <div class="side" data-r style="--d:360ms">
+            <span class="k">To invest</span>
+            <p class="was"><b>At a bank</b>A private-bank account, fees inside the price, and trust in the bank's credit.</p>
+            <ul>
+              <li><b>Subscribe from a wallet.</b> Stablecoins in, on an open marketplace.</li>
+              <li><b>See what backs it.</b> Collateral, terms and every fee are on-chain before you buy.</li>
+              <li><b>Hold a standard token.</b> Payouts arrive automatically; the unit sits in any wallet.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="metrics" data-r style="--d:520ms"><span class="k slate">How it reaches people</span><span>notes.markets marketplace</span><span>Inside wallets and exchange apps</span><span>Licensed partners, for retail</span><span>Canton, for institutions</span></div>
+        <p class="foot-note" data-r style="--d:620ms">Open to issue and invest on testnet today; only the marketplace is live. On mainnet, access follows each market's rules: professional participants first, retail only through licensed partners.</p>
       </section>
 
-      <!-- 10 · Market -->
+      <!-- 11 · Go-to-market -->
+      <section class="slide s9" aria-label="Go-to-market"
+        data-time="Go-to-market"
+        data-notes="The order matters. A marketplace with no notes sells nothing, so we go issuers first, and we start as the first issuer ourselves: in-house notes on mainnet, fee-free, so there is supply and a payment record from day one. The first outside issuers are whoever already holds stock tokens: exchanges, market makers, treasuries, funds and large holders. For them a note is cash without selling, and they repay less if the stock falls. Then TradFi desks, family offices and corporate treasuries issue for their own clients, where they are permitted to. Investors come through distribution we don't have to build: wallets and exchange apps that list the notes, licensed partners for retail, and Canton for institutions. Each note that pays on time is the sales material for the next issuer.">
+        <div class="eyebrow" data-r><b>11</b>Go-to-market</div>
+        <h2 class="h2" data-r style="--d:100ms">Start where the collateral already sits.</h2>
+        <ol class="gtm">
+          <li data-r style="--d:240ms"><span class="k">1 · Seed</span><h3>Our own notes</h3><p>We issue first on mainnet, so the marketplace opens with supply and a record of payments made on time.</p><span class="tag ok">No platform fee</span></li>
+          <li data-r style="--d:360ms"><span class="k">2 · Wedge</span><h3>Holders of stock tokens</h3><p>Exchanges, market makers, treasuries, funds, large holders. Cash without selling, and less to repay if the stock falls.</p><span class="tag">Reached directly</span></li>
+          <li data-r style="--d:480ms"><span class="k">3 · Expand</span><h3>Desks, family offices, treasuries</h3><p>They issue for their own clients, where permitted, and bring those clients with them.</p><span class="tag">Issuer brings investors</span></li>
+          <li data-r style="--d:600ms"><span class="k">4 · Distribute</span><h3>Other people's front doors</h3><p>Wallets and exchange apps list the notes. Licensed partners for retail; Canton for institutions.</p><span class="tag">Partner-led</span></li>
+        </ol>
+        <p class="cmp-line" data-r style="--d:700ms">Every note that pays on time is <span>the sales material for the next issuer</span>.</p>
+        <div class="metrics" data-r style="--d:780ms"><span class="k slate">We'll measure</span><span>Notional issued</span><span>Repeat issuers</span><span>Subscribers per note</span><span>On-time funding rate</span></div>
+      </section>
+
+      <!-- 12 · Market -->
       <section class="slide s10" aria-label="Market"
         data-time="Market"
         data-notes="Structured products are one of the largest product lines in private banking: about 1.94 trillion dollars sold worldwide in 2025, nearly triple 2021, and about 2.55 trillion outstanding, per Structured Retail Products. The US alone issued about 225 billion dollars of structured notes last year. None of it is on-chain. Meanwhile tokenized stocks grew from under a billion dollars to about three billion during 2026. notes.markets sits where those meet: the bank product, issued on-chain against tokenized collateral.">
-        <div class="eyebrow" data-r><b>11</b>Market</div>
+        <div class="eyebrow" data-r><b>12</b>Market</div>
         <h2 class="h2" data-r style="--d:100ms">A $2 trillion bank product, not yet on-chain.</h2>
         <div class="stats" data-r style="--d:240ms">
           <div class="stat"><span class="big" style="font-size:80px">$1.94T</span><p>Structured products sold worldwide in 2025, up from $691B in 2021.<sup>1</sup></p></div>
@@ -621,7 +659,7 @@ svg text { font-family: var(--font-mono); }
       <section class="slide s11" aria-label="Roadmap"
         data-time="Roadmap"
         data-notes="The roadmap is short. First the independent audit. Then mainnet with the real stock tokens, with our own notes as the first supply. Then the first outside issuers: holders of stock tokens. And in parallel, the institutional path on Canton, where the same workflow already compiles to Daml.">
-        <div class="eyebrow" data-r><b>12</b>Roadmap</div>
+        <div class="eyebrow" data-r><b>13</b>Roadmap</div>
         <h2 class="h2" data-r style="--d:100ms">Audit, mainnet, then the first issuers.</h2>
         <ol class="road" data-r style="--d:240ms">
           <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine and app on three chains, 155 underlyings, two-source prices, AI issuance.</p></li>
@@ -636,7 +674,7 @@ svg text { font-family: var(--font-mono); }
       <section class="slide s12" aria-label="Team and ask" data-scene="close"
         data-time="Team &amp; ask"
         data-notes="I'm Kwang, the solo founder. I was involved in the MAS Project Guardian tokenized structured note pilot at Marketnode, built the earlier version that won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon and the build that won a prize in the CoinMarketCap and Atlas track at BNB Hack Bangkok, and run a Canton Network validator from the Canton accelerator. I'm raising a 500 thousand dollar pre-seed for the audit, the mainnet launch, and in-house issuance to bootstrap liquidity.">
-        <div class="eyebrow" data-r><b>13</b>Team &amp; ask</div>
+        <div class="eyebrow" data-r><b>14</b>Team &amp; ask</div>
         <div class="raise">
           <div class="raise-l">
             <h2 class="h2" data-r style="--d:100ms">Raising a $500k pre-seed.</h2>
@@ -657,7 +695,7 @@ svg text { font-family: var(--font-mono); }
 
       <div class="chrome" aria-hidden="true">
         <span class="wordmark" id="chrome-mark"><svg viewBox="0 0 100 108"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text"><b>notes</b><i></i><span>markets</span></span></span>
-        <span class="counter" id="counter">1 / 13</span>
+        <span class="counter" id="counter">1 / 14</span>
       </div>
       <div class="progress" aria-hidden="true"><i id="bar"></i></div>
     </main>
@@ -666,7 +704,7 @@ svg text { font-family: var(--font-mono); }
 
 <nav class="controls" aria-label="Slide controls">
   <button class="ctl" id="prev" type="button" aria-label="Previous slide">←</button>
-  <span class="ctl-count" id="ctl-count" aria-live="polite">1 / 13</span>
+  <span class="ctl-count" id="ctl-count" aria-live="polite">1 / 14</span>
   <button class="ctl" id="next" type="button" aria-label="Next slide">→</button>
   <button class="ctl" id="notes-btn" type="button" aria-pressed="false">Notes <kbd>N</kbd></button>
   <button class="ctl ctl-hide-sm" id="present-btn" type="button" aria-pressed="false">Present <kbd>F</kbd></button>
