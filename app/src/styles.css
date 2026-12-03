@@ -3212,3 +3212,57 @@ svg.i.issue-ic {
   background: var(--inset);
   border-radius: 8px;
 }
+
+/* ---- Oracle sources of picked assets, issue wizard (components/OracleSources.tsx) ---- */
+.osrc {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--muted) / 0.4);
+}
+.osrc-list,
+.osrc-srcs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.osrc-asset {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr;
+  gap: 4px 12px;
+  align-items: start;
+  font-size: 13px;
+}
+.osrc-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.osrc-src {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+.osrc-src .mono {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.osrc-src .dim {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}
+.osrc-check .pill {
+  opacity: 0.8;
+}
+@media (max-width: 520px) {
+  .osrc-asset {
+    grid-template-columns: 1fr;
+  }
+}

@@ -6,6 +6,7 @@ export * from './compile';
 export * from './decode';
 export * from './compile-evm';
 export * from './products/params';
+export * from './products/oracle-sources';
 export * from './products/base-stocks';
 export * from './products/bnb-stocks';
 export * from './products/robinhood-tokens';

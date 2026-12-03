@@ -8,12 +8,16 @@ import {
   ASSET_CLASSES,
   FEED_CATALOGUE,
   feedSourceLabel,
+  oracleSourcesOfFeed,
+  oracleSourcesOfSymbol,
+  oracleSourcesShort,
   POPULAR_UNDERLYINGS,
   UNPRICED_STOCKS,
   type AssetClass,
   type CatalogueFeed,
 } from '@sn/core';
 import { AssetIcon } from './AssetIcon';
+import { OracleSources } from './OracleSources';
 
 /** "Chainlink · Robinhood Chain", "Atlas · BNB Chain". */
 export const feedSource = (f: Pick<CatalogueFeed, 'feed' | 'feedChain'>) => feedSourceLabel(f);
@@ -94,7 +98,7 @@ export function UnderlyingPicker({
               aria-pressed={on}
               data-underlying={k}
               disabled={!on && !canAdd}
-              title={f ? `${f.name} (${k}/USD), ${feedSource(f)}` : k}
+              title={f ? `${f.name} (${k}/USD), ${oracleSourcesShort(oracleSourcesOfFeed(f))}` : k}
               onClick={() => onToggle(k)}
             >
               <AssetIcon sym={k} size={18} />
@@ -115,6 +119,10 @@ export function UnderlyingPicker({
           </button>
         ))}
       </div>
+      <OracleSources
+        title="Price sources of your underlyings"
+        items={selected.map((k) => ({ symbol: k, label: `${k}/USD`, sources: oracleSourcesOfSymbol(k) }))}
+      />
       <div className="und-search">
         <input
           id={`${idPrefix}-search`}
@@ -160,7 +168,7 @@ export function UnderlyingPicker({
                           <span className="und-name">{f.name}</span>
                         </span>
                         <span className="und-src">
-                          {feedSource(f)}
+                          {oracleSourcesShort(oracleSourcesOfFeed(f))}
                           {token ? <span className="pill plain">delivers {token}</span> : null}
                         </span>
                       </button>

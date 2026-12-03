@@ -10,6 +10,8 @@ import {
   MAX_GRACE_DAYS,
   NOTE_CHAIN_SHORT,
   noteChainOf,
+  oracleSourcesOfCollateral,
+  oracleSourcesShort,
   remoteCollateralOf,
   stockTokenNotes,
   UNPRICED_STOCKS,
@@ -21,6 +23,7 @@ import {
 import type { ChainConfig } from '../../lib/api';
 import { fmtMoney, lockedAsset } from '../../lib/format';
 import { AssetIcon } from '../AssetIcon';
+import { OracleSources } from '../OracleSources';
 import { Num } from './Num';
 import { Presets, Slider } from './controls';
 import type { Timing } from './schedule';
@@ -156,7 +159,11 @@ export function CollateralStep({
                 aria-pressed={colSyms.includes(c)}
                 onClick={() => toggleCol(c)}
                 disabled={!colSyms.includes(c) && (colSyms.length >= MAX_COLLATERAL || !live)}
-                title={live ? undefined : `${tok} is not registered on the gateway yet`}
+                title={
+                  live
+                    ? `${lockedAsset(tok)}: valued by ${oracleSourcesShort(oracleSourcesOfCollateral(c))}`
+                    : `${tok} is not registered on the gateway yet`
+                }
               >
                 <AssetIcon sym={tok} size={18} />
                 {lockedAsset(tok)}
@@ -177,6 +184,13 @@ export function CollateralStep({
               </button>
             ))}
         </div>
+        <OracleSources
+          title="How your collateral is valued"
+          items={colSyms.flatMap((c) => {
+            const tok = colToken(c);
+            return tok ? [{ symbol: tok, label: lockedAsset(tok), sources: oracleSourcesOfCollateral(c) }] : [];
+          })}
+        />
         {onRobinhood && (
           <span className="hint">
             {UNPRICED_STOCKS.join(', ')}: on Robinhood Chain, no Chainlink price yet, so it can't be pledged.
