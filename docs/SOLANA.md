@@ -1,6 +1,6 @@
 # Solana: investing from Solana, and xStocks as collateral
 
-**Status: design, nothing built. For approval before any program is written.** Checked 2026-12-03.
+**Status: design approved 2026-12-03, nothing built yet.** Checked 2026-12-03.
 
 Two additions, both keeping the rule in [CROSS-CHAIN.md](CROSS-CHAIN.md): a note has one home chain (its
 FlowEngine on Robinhood Chain, Base or BNB Chain), and Chainlink CCIP carries messages to the other chain.
