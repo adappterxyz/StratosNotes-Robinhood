@@ -72,55 +72,34 @@ Default haircut 60%, as for other stock tokens. Keys `TSLAx`, `NVDAx`… are the
 
 ## Part 2: investing from Solana
 
-Chosen model: pay on Solana, hold on Solana.
+**Changed 2026-12-03:** Solana is a spoke of the home-and-spokes model ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).
+Everyone pays on their own chain; conversion happens at the claim and the claimer pays for it.
 
-```
- Solana                                              Home chain: Base
- ┌───────────────────────────────┐  USDC + SUBSCRIBE  ┌────────────────────────────────────────┐
- │ notes_access program          │ ─────────────────► │ SolanaAccess: subscribes, keeps units   │
- │  mints note units (Token-2022)│ ◄───────────────── │ MINT n units to investor                │
- │  pays coupons and redemption  │ ◄───────────────── │ USDC + PAYMENT (per coupon, redemption) │
- └───────────────────────────────┘                    └────────────────────────────────────────┘
-```
+- **Subscribe.** The investor pays USDC to the `notes_access` program on Solana. The program reserves the units
+  with the home chain by message, then records them for the investor (a Token-2022 mint per note, non-transferable
+  at first). The USDC waits there for the issuer.
+- **Claim investment.** The issuer claims that USDC on Solana, or has it converted to the home currency at home
+  and pays the fee.
+- **Claim payment.** Coupons and the redemption are funded by the issuer at home, as today. The investor claims
+  from Solana: the home hub pays out through the conversion route and USDC arrives on Solana, less the fee. Or
+  they claim at home to an EVM address at no extra cost.
+- **Route.** For a Base note the route is real today: USDC moves between Base and Solana over CCIP. For Robinhood
+  Chain (USDG) and BNB Chain notes it needs a conversion provider.
+- **Verification.** The email attestation is signed for a Solana public key (Ed25519) and checked at subscribe.
 
-- **Subscribe.** The investor sends USDC and a SUBSCRIBE message in one CCIP transfer. `SolanaAccess` on the home
-  chain subscribes to the note and holds the ERC-20 units itself. It then tells the Solana program to mint the same
-  number of units to the investor. If the book is closed or full, the USDC goes back the same way.
-- **Units on Solana** are a Token-2022 mint per note, non-transferable at first. Units on the home chain move only
-  between verified wallets; on Solana that needs a transfer hook checking the same attestation, which is a later
-  step.
-- **Payments.** When a coupon or the redemption is paid, `SolanaAccess` claims its share on the home chain and
-  sends USDC with a PAYMENT message. The Solana program adds it to a per-unit total and each holder claims their
-  part, as on the home chain.
-- **Verification.** The email attestation is bound to an EVM address today. The verifier signs the same statement
-  for a Solana public key (Ed25519), checked by the Solana program at subscribe.
-
-### Limits to accept
-
-- **Base notes first.** USDC crosses to Solana only on the Base lane. A Robinhood Chain note is in USDG and a BNB
-  note in nmUSD (USD1 on mainnet); neither token has a lane to Solana on testnet. Those two homes wait for a token
-  lane, or need a party that swaps on both sides, which we should not build now.
-- **Cash-settled notes only** for Solana holders. A note that can end in stock delivery cannot deliver the stock to
-  Solana, so the wizard offers Solana access only on cash-settled terms.
-- **Default.** If the collateral is paid out to holders, the Solana share is collateral, not USDC. `SolanaAccess`
-  receives it on the home chain. First version: holders name an EVM address to receive it, or it is sold for USDC by
-  a rule we still have to write. Open question below.
-- **Delay.** Each CCIP step takes about 15 to 25 minutes on testnet. Subscribing from Solana is two steps (pay,
-  then mint), so about half an hour before units arrive. A book must stay open that long after the last Solana
-  subscription it will accept.
-- **Fees.** The investor pays the CCIP fee in SOL on subscribe. Mint and payment messages are paid from a fee pool
-  on the home chain, as releases are today.
+Limits: cash-settled notes only; about 15 to 25 minutes per message, so units are confirmed about half an hour
+after paying and a claim takes about as long; the default path is not designed yet.
 
 ## Build plan
 
 | Step | What | Size |
 |---|---|---|
-| 1 | Gateway v3 (32-byte remotes, Solana extra args), Foundry tests with a mock router | 3–4 days |
+| 1 | Gateway v3 (32-byte remotes, Solana extra args, message types for all three spoke jobs), Foundry tests with a mock router | 4–5 days |
 | 2 | `notes_vault` program: lock, receive, inbox, settle; Anchor tests; xStock stand-ins on devnet (Token-2022 with scaled UI amount) and a faucet | 5–6 days |
 | 3 | Core and keeper: `solana-devnet` as an asset chain, `TSLAx…` keys, multiplier and vault reads over HTTP, CoinMarketCap ids | 3 days |
 | 4 | App: Solana wallet for locking and settling, collateral step offers "Held on Solana", oracle sources list the xStock sources | 3–4 days |
 | 5 | Live run: Base Sepolia note backed by a TSLAx stand-in on devnet, to redemption and to a default | 2 days |
-| 6 | `SolanaAccess` (EVM) and `notes_access` (Solana): subscribe, mint, payments, claim; verifier for Solana keys | 8–10 days |
+| 6 | Hub on the home chain and `notes_access` on Solana: reserve, subscribe, claim investment, claim payment; verifier for Solana keys. After the EVM spokes ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md), step 2) | 8–10 days |
 | 7 | App: subscribe, portfolio and claim from a Solana wallet; live run on Base Sepolia | 4–5 days |
 
 Part 1 (steps 1–5) is about three weeks and stands alone. Part 2 (steps 6–7) is about two and a half more and
@@ -132,7 +111,7 @@ reuses the gateway work. Both programs need their own audit before mainnet.
    the part that brings supply.
 2. **Which home chains get Solana collateral first.** Recommended: Base Sepolia only for the first live run, then
    Robinhood Chain and BNB (the lanes exist for all three).
-3. **Collateral on a default for Solana holders**: named EVM address, or a sale rule. Needs your call before step 6.
+3. **Collateral on a default for holders on another chain**: an address on the collateral's chain, or a sale rule. Needed before spokes carry investors on mainnet.
 4. **Data Streams access** for xStock prices: ask Chainlink now, in parallel. The design does not depend on it.
 5. **The old Solana engine** (`stratosnotes/solana/programs/flow_engine`) is not reused: notes are not issued on
    Solana in this design.

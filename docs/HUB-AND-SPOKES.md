@@ -1,0 +1,115 @@
+# One note, any chain: home and spokes
+
+**Status: design approved 2026-12-03, nothing built yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
+another chain, live) to subscriptions and payments. [SOLANA.md](SOLANA.md) is the Solana spoke.
+
+## The model
+
+- **The issuer picks the home chain.** The note's engine, terms, schedule and state live there, as today. The keeper
+  writes prices there. A note that can end in stock delivers it there.
+- **The issuer opens the note to other chains.** Each one it opens is a **spoke**: one more place investors can
+  subscribe and claim. Opening a chain is the issuer's choice, never automatic.
+- **Everyone pays on their own chain, once.** An investor subscribes in their chain's currency. The issuer funds
+  every coupon and the redemption at home, in the home currency, as today.
+- **Conversion happens at the claim, and the claimer pays for it.** There are two claims:
+  - **Claim investment** (issuer). The proceeds wait on the chain where each investor paid. The issuer claims them
+    there at no extra cost, or has them moved and swapped to another chain and currency and pays that fee.
+  - **Claim payment** (investor). Coupons and the redemption are owed at home in the home currency. An investor
+    claims them at home at no extra cost, or on their own chain in its currency and pays the fee for the movement
+    and the swap.
+
+Example: a note issued on Robinhood Chain and opened to BNB Chain. The issuer funds each coupon in USDG. A BNB
+investor who subscribed in USDT claims the coupon in USDT on BNB; the claim shows the amount after the conversion
+fee before they sign. The issuer claims the BNB proceeds as USDT on BNB, or as USDG at home less the fee.
+
+```
+   Spoke: BNB Chain                          Home: Robinhood Chain
+ ┌──────────────────────────┐  SUBSCRIBED   ┌────────────────────────────────────┐
+ │ takes USDT for the note   │ ────────────► │ engine: terms, state, all units    │
+ │ holds proceeds for issuer │               │ issuer funds payments in USDG      │
+ │ records units per holder  │ ◄──────────── │ hub: holds what spoke holders are  │
+ │                           │  CONFIRMED    │ owed until they claim              │
+ │ claim payment ──────────► │  CLAIM        │                                    │
+ │ ◄── USDT, less the fee    │ ◄═══ conversion route ═══ USDG                     │
+ │ vault: collateral         │               │                                    │
+ └──────────────────────────┘               └────────────────────────────────────┘
+```
+
+## A spoke's jobs
+
+| Job | What it does | State today |
+|---|---|---|
+| Vault | Locks collateral; the note holds receipts at home; releases on the home chain's word | Live on Robinhood Chain, Base, BNB (`RemoteVault`) |
+| Subscription desk | Takes the chain's cash for a note and holds it for the issuer, reserves the units with home, records them for the investor | New |
+| Claim desk | Sends a holder's claim to home; receives the converted cash and pays the holder. Sends the issuer's proceeds where the issuer asks | New |
+
+At home, a **hub** next to the engine holds the units sold on spokes, collects what they are owed at each payment,
+and pays a claim out through the conversion route (or directly to a home address).
+
+## The conversion route
+
+Chainlink CCIP carries our messages on every lane, but it carries almost no stablecoins between our chains. Checked
+2026-12-03 in the CCIP directory:
+
+| Pair | Token lane |
+|---|---|
+| Base USDC ↔ Solana USDC | Yes (testnet and mainnet) |
+| Robinhood Chain USDG ↔ anything | None |
+| BNB Chain USDT ↔ anything | None |
+
+So a claim across chains needs a provider that takes one currency on one chain and pays another on another: a
+bridge-and-swap service or a market maker. It sits behind one interface (`quote`, `convert`), so providers can be
+added per pair. The provider sets the rate and the fee; the claimer sees both before signing; notes.markets adds
+nothing to it.
+
+- **A claim at home always works.** With no route for a pair, or a quote the claimer refuses, they claim at home
+  in the home currency (investor) or on the spoke in its currency (issuer). The issuer's duty never depends on a
+  route existing.
+- **The claimer also pays the messages**: the CCIP fee for the claim and its answer, in their chain's gas token.
+- **Choosing the first provider is an open decision**, and so is how to run it on testnets, where real routes do
+  not exist (a stand-in that converts at 1:1 less a fixed fee).
+
+## Rules
+
+- **A unit is owed the home currency.** One unit, one dollar of home cash. A spoke sells units 1:1 in its own
+  currency: the issuer accepts that currency at par when it opens the chain, and bears the difference if it
+  converts the proceeds. An investor claiming in another currency gets the route's rate, so they carry the rate
+  between the two stablecoins at each claim.
+- **One book.** Home counts units sold on every chain. A spoke reserves units with home before it confirms a
+  subscription, so the note cannot oversell. A subscription that arrives after the book is closed or full is
+  refunded on its own chain.
+- **Payments work as today.** The issuer funds once, at home. Pay-by window, grace period and default do not depend
+  on any spoke.
+- **Claims are slower across chains.** A claim on a spoke is a message to home and a conversion back: allow about
+  half an hour. Unclaimed amounts simply wait in the hub.
+- **One collateral pool** covers every holder pro rata, wherever they hold.
+- **Cash-settled notes only** can be opened to other chains at first. Stock delivery stays for home holders.
+- **Verification** is per wallet, on every chain, as today; for Solana the attestation is signed for a Solana key.
+- **Units on a spoke** do not transfer at first. Transfers need the verified-only rule on each chain.
+
+## What changes in the engine
+
+Units sold on a spoke are issued at home without cash arriving at home: the proceeds stay on the spoke for the
+issuer. The engine needs a subscription path only the hub can use, which records those units as sold and their
+proceeds as held elsewhere. This is a change to audited-scope code and is designed first.
+
+## What is not designed yet
+
+- **Default.** On a default the collateral is owed to holders. A spoke holder claims their share to an address
+  they name on the collateral's chain; whether it can also be converted to cash at the claim is open.
+- **The platform fee** is taken from proceeds; with proceeds on several chains it is taken on each.
+- **Fixed costs of small claims.** A conversion has a minimum cost; a small coupon may not be worth claiming alone.
+  Claims add up, so a holder can wait and claim several payments at once.
+
+## Order of work
+
+1. **Collateral from any chain**: done for three chains; add Solana ([SOLANA.md](SOLANA.md), steps 1–5). The new
+   gateway version is written for every spoke job from the start: 32-byte remotes, typed messages for SUBSCRIBED,
+   CONFIRMED and CLAIM next to LOCK and RELEASE.
+2. **Engine subscription path and hub**, with tests.
+3. **Subscription and claim desks on EVM spokes**, cash-settled notes, with the stand-in conversion route. First
+   live run: a Robinhood Chain note opened to BNB Chain, funded in USDG, claimed in a USDT stand-in.
+4. **The same desks on Solana.** A Base note opened to Solana can use the real USDC lane.
+5. **A real conversion provider**, and the default path.
+
+No note without a home chain: shared state across chains with 20-minute messages is where this would break.
