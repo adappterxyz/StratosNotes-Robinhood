@@ -42,7 +42,7 @@
       "registerTx": "0x3dfb2c9cef6bb64d3a8c903e77e3534f0d9e707bdffcc98632a92f10fee06084"
     }
   },
-  "runStatus": "Lock run, release in transit",
+  "runStatus": "Run on testnet",
   "runs": [
     {
       "step": "Lock 5 TSLAx on Solana",
@@ -63,6 +63,18 @@
       "chain": "base-sepolia",
       "tx": "0xf866d1c05adda7aa45f5283531456535984c52755f8e43c2747517ceabdd57fb",
       "messageId": "0xd388fbbbfe2648bd6b465fb15bec8980d3d2ab16fc0c90f2fecf6c3d71d57f4c"
+    },
+    {
+      "step": "Release received by the vault on Solana, 34 minutes later",
+      "date": "2026-12-03",
+      "chain": "solana",
+      "tx": "Y6TRDhXfbjf3hoQEMenHaJsc8ysyv3bXVwotLGjrDBuj1CfoSbnuTmrKUJs48EeT735hrU6XotoEpWxvJ9J8ZtC"
+    },
+    {
+      "step": "2 TSLAx paid out to the wallet",
+      "date": "2026-12-03",
+      "chain": "solana",
+      "tx": "3R6stow2QChqxE1bNWikLJ77bXGP7vjB6mACZPHYHH45m8EWBB6MCXyPfyXCRrPTHe3YJwmgkmMicgT7r23j1c7W"
     }
   ]
 }
