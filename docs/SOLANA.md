@@ -1,10 +1,17 @@
 # Solana: investing from Solana, and xStocks as collateral
 
-**Status: design approved 2026-12-03. Steps 1 and 2 of the build plan are done and run both ways on testnet:** the v3 gateway is on Base Sepolia
-and the `notes_vault` program is on Solana devnet, wired to each other
-([deployments/solana/devnet.json](../deployments/solana/devnet.json), [solana/README.md](../solana/README.md)).
-The app, the keeper and the engine do not use them yet (steps 3–5), and nothing of Part 2 is built. Facts checked
-2026-12-03.
+**Status: design approved 2026-12-03. Built so far (collateral only):**
+
+| Step | State |
+|---|---|
+| 1 Gateway v3 | Done. On Base Sepolia, [deployments/solana/devnet.json](../deployments/solana/devnet.json) |
+| 2 `notes_vault` program | Done. On Solana devnet; lock and release run both ways through Chainlink's router ([solana/README.md](../solana/README.md)) |
+| 3 Core and keeper | Mostly done. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. Not done: the CoinMarketCap second source, the keeper's vault check and `settle`, the v3 gateway in the keeper's flush list and in the served config |
+| 4 App | Not started (Solana wallet, lock and settle) |
+| 5 Live run | Run on a fork of Base Sepolia with the real receipts: `bash scripts/e2e-solana-collateral.sh`. A run on the live testnet needs test USDC on Base Sepolia for the demo wallets (faucet.circle.com) |
+| 6, 7 Investing from Solana | Not started |
+
+Facts checked 2026-12-03.
 
 Two additions, both keeping the rule in [CROSS-CHAIN.md](CROSS-CHAIN.md): a note has one home chain (its
 FlowEngine on Robinhood Chain, Base or BNB Chain), and Chainlink CCIP carries messages to the other chain.

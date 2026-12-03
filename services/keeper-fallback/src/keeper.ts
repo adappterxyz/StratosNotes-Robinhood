@@ -35,6 +35,10 @@ import {
   stepFixing,
   type PricePoint,
   isRhMultiplierRef,
+  isSolanaMultiplierRef,
+  decodeSolanaMints,
+  solanaMintBody,
+  SOLANA_RPC,
   rhTokenOfFeed,
   routeFeed,
   tokenMultiplier,
@@ -60,6 +64,8 @@ export interface FallbackConfig {
   feedClients: Record<string, PublicClient>;
   /** Per feed chain: read at a block tag or `lagBlocks` below the head instead of blockTag's rule. */
   feedReadAt?: Record<string, FeedReadAt>;
+  /** Solana JSON-RPC by chain key (solana-devnet…), for xStock multipliers. Default: the public endpoint. */
+  solanaRpcs?: Record<string, string>;
   blockTag: 'latest' | 'safe' | 'finalized';
   finalityAllowanceSec: number;
   maxReportsPerRun: number;
@@ -69,7 +75,7 @@ export interface FallbackConfig {
   cmcApiKey?: string;
   /** Atlas API key: its own quality reading of a feed is a control on its price (never logged). Without it, none. */
   atlasApiKey?: string;
-  /** For tests: the fetch used for CoinMarketCap and Atlas. */
+  /** For tests: the fetch used for CoinMarketCap, Atlas and Solana. */
   fetch?: typeof fetch;
   log: (line: string) => void;
 }
@@ -134,6 +140,24 @@ export async function readFeed(
   nowSec: number,
   history?: true,
 ): Promise<bigint | { points: PricePoint[]; decimals: number }> {
+  // As the CRE keeper: the multiplier of a stock token on Solana is read from its mint account (finalized).
+  if (isSolanaMultiplierRef(f)) {
+    const rpc = cfg.solanaRpcs?.[f.feedChain] ?? SOLANA_RPC[f.feedChain];
+    if (!rpc) throw new Error(`no Solana RPC for ${f.feedChain}`);
+    const mint = f.feed.toLowerCase();
+    let body: string;
+    try {
+      const r = await (cfg.fetch ?? fetch)(rpc, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: solanaMintBody([mint]),
+      });
+      body = await r.text();
+    } catch {
+      throw new Error(`${f.field}: Solana RPC: request failed`);
+    }
+    return tokenMultiplier(decodeSolanaMints(body, [mint], nowSec)[0], nowSec);
+  }
   const client = cfg.feedClients[f.feedChain];
   if (!client) throw new Error(`no RPC for feed chain ${f.feedChain}`);
   const at = cfg.feedReadAt?.[f.feedChain];
@@ -309,7 +333,7 @@ export async function runOnce(cfg: FallbackConfig, nowSec = Math.floor(Date.now(
       const feeds = d.feeds.map((f) => routeFeed(f, cfg.feedRoutes));
       // The step's windowed feeds are fixed over one window, as the CRE keeper does (stepFixing): ending at the
       // step's date, postponed together by the disruption rule.
-      const windowed = feeds.filter((f) => f.window && !isRhMultiplierRef(f));
+      const windowed = feeds.filter((f) => f.window && !isRhMultiplierRef(f) && !isSolanaMultiplierRef(f));
       const fixes = new Map<FeedRef, bigint>();
       if (windowed.length) {
         const hs: Array<{ points: PricePoint[]; decimals: number }> = [];

@@ -20,7 +20,7 @@ export const BSC_MAINNET_FEED_CHAIN = 'binance_smart_chain-mainnet';
  * Atlas Multi-Feed contract (docs.atlasoracle.io: a registry of many prices keyed by a 4-byte feed id, read with
  * fetch(bytes4)). The id is Atlas's feed number (atlasoracle.io/feeds/<id>).
  */
-export const FEED_REF = /^0x[0-9a-fA-F]{40}(#[0-9]{1,9})?$/;
+export const FEED_REF = /^0x(?:[0-9a-fA-F]{40}(#[0-9]{1,9})?|[0-9a-fA-F]{64})$/;
 export const keyedFeed = (address: string, id: number): string => `${address}#${id}`;
 /** The contract of a feed reference, and its Atlas feed id when it is a keyed one. */
 export function parseFeedRef(feed: string): { address: string; atlasId?: number } {

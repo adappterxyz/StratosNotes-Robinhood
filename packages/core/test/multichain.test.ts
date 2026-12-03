@@ -120,6 +120,8 @@ describe('two note chains: Robinhood Chain testnet and Base Sepolia', () => {
       { symbol: 'MSFTc', token: 'MSFTc' },
       { symbol: 'METAc', token: 'METAc' },
       ...['TSLAB', 'NVDAB', 'AAPLB', 'MSFTB', 'AMZNB', 'GOOGLB', 'METAB'].map((symbol) => ({ symbol, token: null })),
+      // An xStock is only ever locked on Solana.
+      { symbol: 'TSLAx', token: null },
     ]);
     const p: ProductParams = {
       ...EXAMPLE_PRODUCTS.phoenix,
@@ -180,6 +182,8 @@ describe('collateral locked on the other chain, both directions', () => {
       { symbol: 'MSFTc', token: null },
       { symbol: 'METAc', token: null },
       ...['TSLAB', 'NVDAB', 'AAPLB', 'MSFTB', 'AMZNB', 'GOOGLB', 'METAB'].map((symbol) => ({ symbol, token: null })),
+      // An xStock is only ever locked on Solana.
+      { symbol: 'TSLAx', token: null },
     ]);
     expect(cashOf(p)).toMatchObject({ token: 'USDC' });
     // Valued by the stock's own Chainlink feed, like TSLA pledged on Robinhood Chain.
@@ -208,6 +212,7 @@ describe('collateral locked on the other chain, both directions', () => {
         'WETH.rh',
         ...b20,
         ...bstocks,
+        'TSLAx.sol',
       ].sort(),
     );
     // A Base stock locked on Base keeps its own valuation key (per-token feed), not the share's.

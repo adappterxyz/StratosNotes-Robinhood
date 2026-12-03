@@ -51,6 +51,7 @@ import {
   type PricePoint,
 } from '../../packages/core/src/keeper';
 import { isRhMultiplierRef, rhTokenOfFeed } from '../../packages/core/src/products/robinhood-tokens';
+import { isSolanaMultiplierRef } from '../../packages/core/src/products/solana-stocks';
 import {
   collateralShortfalls,
   describeFlush,
@@ -80,6 +81,8 @@ import {
   httpFeedChainsSchema,
   httpFeedReadings,
   roundHistories,
+  solanaMintReadings,
+  solanaRpcsSchema,
   type CmcWanted,
   type HistoryWanted,
 } from './http-feeds';
@@ -131,6 +134,11 @@ const configSchema = z.object({
    * the RPC does not keep the finalized block's state.
    */
   httpFeedChains: httpFeedChainsSchema.optional(),
+  /**
+   * Optional: Solana JSON-RPC endpoints by chain key, e.g. { "solana-devnet": { "rpc": "https://..." } }, for the
+   * multiplier of an xStock locked on Solana (read from its mint). Default: the public endpoint (SOLANA_RPC).
+   */
+  solanaRpcs: solanaRpcsSchema.optional(),
   /**
    * Optional: the JSON-RPC a fixing window reads past rounds from, per EVM feed chain (HISTORY_FEED_CHAINS:
    * Ethereum, Arbitrum), e.g. { "ethereum-mainnet": "https://..." }. Default: the chain's public RPC
@@ -316,6 +324,13 @@ export const onCron = (runtime: Runtime<Config>): string => {
     runtime,
     work.flatMap((w) => w.feeds),
   );
+  // Multipliers of stock tokens on Solana: read from their mints, kept with the other stock-token readings.
+  for (const [k, t] of solanaMintReadings(
+    runtime,
+    work.flatMap((w) => w.feeds),
+    nowSec,
+  ))
+    httpReadings.tokens.set(k, t);
   // The latest round of every feed on an EVM feed chain, read at most once per run, whatever needs it.
   const evmRounds = new Map<string, { round: Round; decimals: number } | { error: string }>();
   const evmRound = (f: FeedRef) => {
@@ -337,7 +352,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
   const wantedHistory: HistoryWanted[] = [];
   for (const f of work.flatMap((w) => w.feeds)) {
     // An Atlas feed keeps no past rounds: its history is CoinMarketCap's (below).
-    if (!f.window || isRhMultiplierRef(f) || isAtlasFeed(f.feed)) continue;
+    if (!f.window || isRhMultiplierRef(f) || isSolanaMultiplierRef(f) || isAtlasFeed(f.feed)) continue;
     const feed = f.feed.toLowerCase();
     const http = cfg.httpFeedChains?.[f.feedChain];
     if (http) {
@@ -406,7 +421,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
     if (!prices.has(k)) {
       // A Robinhood stock token's multiplier (the reference of a delivery or of a bStock price): its uiMultiplier(),
       // never while the issuer is processing a corporate action on it.
-      if (isRhMultiplierRef(f)) {
+      if (isRhMultiplierRef(f) || isSolanaMultiplierRef(f)) {
         const t = httpReadings.tokens.get(`${f.feedChain}:${f.feed.toLowerCase()}`);
         if (!t) throw new Error(`no token reading for ${f.feed} (is ${f.feedChain} an HTTP feed chain?)`);
         prices.set(k, tokenMultiplier(t, nowSec));
@@ -446,7 +461,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
     try {
       // The step's windowed feeds are fixed over one window: ending at the step's date, postponed together when the
       // disruption rule says so (stepFixing).
-      const windowed = feeds.filter((f) => f.window && !isRhMultiplierRef(f));
+      const windowed = feeds.filter((f) => f.window && !isRhMultiplierRef(f) && !isSolanaMultiplierRef(f));
       const fixes = new Map<FeedRef, bigint>();
       if (windowed.length) {
         const hs = windowed.map((f): PricePoint[] => {

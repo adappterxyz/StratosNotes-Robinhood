@@ -5,6 +5,8 @@
  *   NOTE=crypto STRIKE_IN=900 OBS_EVERY=300 npx tsx scripts/seed-note.ts
  *   NOTE=equity npx tsx scripts/seed-note.ts
  *   CHAIN=bnb-testnet NOTE=bstock FIXING_WINDOW=15 DISRUPTION=5 ...  (stock tokens: Atlas price, CoinMarketCap history)
+ *   CHAIN=base-sepolia NOTE=equity COLLATERAL=TSLAx PLEDGE=3 SUBS=100,50 UNSOLD=150 ...
+ *     (backed by TSLAx locked on Solana devnet: the deployer pledges PLEDGE of its TSLAx.sol receipts, docs/SOLANA.md)
  *   NOTE=equity FIXING_WINDOW=15 npx tsx scripts/seed-note.ts   (wick-resistant fixing: a 15-minute median)
  *   NOTE=crypto FIXING_WINDOW=15 DISRUPTION=10 LAG=1900 ...     (and the disruption rule: LAG must cover 2 windows)
  *
@@ -57,6 +59,11 @@ import {
   parseBpmn,
   SRC,
   withChain,
+  DEFAULT_HAIRCUT,
+  isXStockSymbol,
+  SOLANA_DEVNET,
+  XSTOCK_SYMBOLS,
+  type XStockSymbol,
   type EvmInput,
   type NoteChain,
   type ProductParams,
@@ -172,6 +179,14 @@ if (disruptionPct) {
   base.disruptionPct = disruptionPct;
   base.name = `${base.name}, ${disruptionPct}% disruption limit`;
 }
+// COLLATERAL=TSLAx: backed by an xStock locked on Solana (receipts TSLAx.sol on the note's chain), not by cash.
+const xcol = process.env.COLLATERAL as XStockSymbol | undefined;
+if (xcol) {
+  if (!isXStockSymbol(xcol)) throw new Error(`COLLATERAL: ${XSTOCK_SYMBOLS.join(' | ')}`);
+  base.collateralChain = SOLANA_DEVNET;
+  base.collateral = [{ symbol: xcol, haircutPct: DEFAULT_HAIRCUT[xcol] }];
+  base.name = `${base.name}, backed by ${xcol} on Solana`;
+}
 // On Base the term sheet names its chain (cash USDC); a Robinhood Chain note leaves it out.
 const product = withChain(base, chainKey);
 const prod = instantiateProduct(product);
@@ -183,14 +198,24 @@ const subs = (process.env.SUBS ?? '600,400').split(',').map(Number);
 const unsold = Number(process.env.UNSOLD ?? 1000);
 const notional = subs.reduce((a, b) => a + b, 0) + unsold;
 const ratio = Number(process.env.RATIO ?? 1); // collateral ratio (1 = 100% of the notional)
-const pledge = Math.ceil(notional * ratio);
+// Cash collateral: the required amount. An xStock: PLEDGE receipts (tokens), valued by the keeper at the strike.
+const pledge = xcol ? Number(process.env.PLEDGE ?? 1) : Math.ceil(notional * ratio);
+const xcolReceipt = xcol
+  ? ((
+      JSON.parse(readFileSync('deployments/solana/devnet.json', 'utf8')) as {
+        tokens: Record<string, { receipt: Address; decimals: number }>;
+      }
+    ).tokens[xcol] ?? null)
+  : null;
+if (xcol && !xcolReceipt) throw new Error(`deployments/solana/devnet.json has no ${xcol}`);
+const COL = xcol ? `${xcol}.sol` : null;
 
 console.log(
-  `${product.name} on ${chainKey}: ${notional} units (${unsold} left for visitors), ${pledge} ${CASH} collateral pledged (ratio ${ratio * 100}%)`,
+  `${product.name} on ${chainKey}: ${notional} units (${unsold} left for visitors), ${pledge} ${COL ?? CASH} collateral pledged (ratio ${ratio * 100}%)`,
 );
 // Before anything is started: a note started and not approved cannot be cancelled.
 if (usdg) {
-  const need = BigInt(pledge + subs.reduce((x, y) => x + y, 0)) * 10n ** 6n;
+  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((x, y) => x + y, 0)) * 10n ** 6n;
   const have = await client.readContract({
     address: tusd,
     abi: erc20,
@@ -251,7 +276,10 @@ await attestDemo(deployer.address, 'issuer');
 const roles: Address[] = c.def.roles.map(() => zeroAddress);
 roles[roleIdx('Issuer')] = deployer.address;
 roles[roleIdx('Paying Agent')] = deployer.address; // the Investor role stays open
-const assetTokens: Address[] = c.def.assets.map((a) => (a.kind === 1 ? tusd : zeroAddress)); // cash and tUSD collateral
+// Cash and cash collateral are the stablecoin; an xStock's collateral asset is its receipt on this chain.
+const assetTokens: Address[] = c.def.assets.map((a, i) =>
+  a.kind !== 1 ? zeroAddress : xcolReceipt && prod.assets[i].token === COL ? xcolReceipt.receipt : tusd,
+);
 const start = await send(deployer, {
   address: dep.engine,
   abi: engineAbi,
@@ -279,7 +307,7 @@ const lag = Number(process.env.LAG ?? Math.floor(every / 4)),
 // before anything is sent: a start that then fails its approval leaves an empty note behind.
 if (lag + grace > every) throw new Error(`LAG + GRACE (${lag + grace}s) must not exceed OBS_EVERY (${every}s)`);
 if (usdg) {
-  const need = BigInt(pledge + subs.reduce((a, b) => a + b, 0)) * 10n ** 6n;
+  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((a, b) => a + b, 0)) * 10n ** 6n;
   const have = await client.readContract({
     address: tusd,
     abi: erc20,
@@ -298,12 +326,31 @@ if (usdg) {
     args: [deployer.address, BigInt(pledge) * 10n ** 6n],
   });
 }
-await send(deployer, {
-  address: tusd,
-  abi: erc20,
-  functionName: 'approve',
-  args: [dep.engine, BigInt(pledge) * 10n ** 6n],
-});
+if (xcolReceipt) {
+  const amount = BigInt(Math.round(pledge * 10 ** xcolReceipt.decimals));
+  const have = await client.readContract({
+    address: xcolReceipt.receipt,
+    abi: erc20,
+    functionName: 'balanceOf',
+    args: [deployer.address],
+  });
+  if (have < amount)
+    throw new Error(
+      `the deployer holds ${Number(have) / 10 ** xcolReceipt.decimals} ${COL}; lock more on Solana first (solana/scripts/vault.ts lock)`,
+    );
+  await send(deployer, {
+    address: xcolReceipt.receipt,
+    abi: erc20,
+    functionName: 'approve',
+    args: [dep.engine, amount],
+  });
+} else
+  await send(deployer, {
+    address: tusd,
+    abi: erc20,
+    functionName: 'approve',
+    args: [dep.engine, BigInt(pledge) * 10n ** 6n],
+  });
 const byName: Record<string, EvmInput> = {
   isin: evmInput.text(`XSDEMO${String(now).slice(-6)}`),
   notional: evmInput.number(dec(notional)),
@@ -312,8 +359,12 @@ const byName: Record<string, EvmInput> = {
   lag: evmInput.number(BigInt(lag)),
   grace: evmInput.number(BigInt(grace)),
   collateralRatio: evmInput.number(dec(ratio)),
-  haircut_USD: evmInput.number(dec(1)),
-  pledge_USD: evmInput.number(dec(pledge)),
+  ...(xcol
+    ? {
+        [`haircut_${xcol}`]: evmInput.number(dec(DEFAULT_HAIRCUT[xcol] / 100)),
+        [`pledge_${xcol}`]: evmInput.number(dec(pledge)),
+      }
+    : { haircut_USD: evmInput.number(dec(1)), pledge_USD: evmInput.number(dec(pledge)) }),
 };
 const approve = c.def.steps[c.stepIndex.Task_ApproveTerms].captures
   .filter((x) => x.source === SRC.INPUT)
@@ -360,10 +411,12 @@ const out = {
   chain: chainKey,
   pid: pid.toString(),
   name: product.name,
+  product,
   definition,
   engine: dep.engine,
   fromBlock: start.blockNumber.toString(),
   cash: CASH,
+  ...(COL ? { collateral: COL, collateralChain: SOLANA_DEVNET } : {}),
   ratio,
   issuer: { address: deployer.address, label: 'notes.markets demo issuer (temporary: deployer key)' },
   strikeAt,

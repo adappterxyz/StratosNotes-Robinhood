@@ -55,6 +55,15 @@ import { SECOND_SOURCE_TOLERANCE_BPS, SECOND_SOURCE_TOLERANCE_CLOSED_BPS } from 
 import { DISRUPTION_MAX_POSTPONEMENTS } from '../keeper';
 import { isRhStockTicker, refMultiplierField, rhMultiplierFeed } from './robinhood-tokens';
 import {
+  isXStockSymbol,
+  SOLANA_DEVNET,
+  solanaToBytes32,
+  XSTOCKS,
+  XSTOCK_SYMBOLS,
+  xstockMultiplierFeed,
+  type XStockSymbol,
+} from './solana-stocks';
+import {
   FEED_CATALOGUE as CHAINLINK_CATALOGUE,
   type CatalogueFeed as ChainlinkFeed,
   type CatalogueSymbol as ChainlinkSymbol,
@@ -104,9 +113,12 @@ export interface Underlying {
  * share-price feed). Coinbase's B20 stocks on Base (TSLAc, NVDAc…: notes.markets' stand-ins on Base Sepolia,
  * docs/BASE-STOCKS.md) have keys of their own, valued with Chainlink's per-token feeds (share price x multiplier):
  * never TSLA, which would price them as shares. Binance's bStocks on BNB Chain (TSLAB, NVDAB…: stand-ins on BNB Chain
- * testnet, docs/BNB-CHAIN.md) also have keys of their own, valued as the share's feed x the token's multiplier.
+ * testnet, docs/BNB-CHAIN.md) also have keys of their own, valued at Atlas's price of the token. xStocks on Solana
+ * (TSLAx: a test copy on devnet, docs/SOLANA.md) are never pledged into a note: they are locked on Solana and back a
+ * note as receipts (TSLAx.sol), valued as the share's feed x the mint's multiplier.
  */
-export type CollateralSymbol = 'USD' | 'ETH' | 'TSLA' | 'AMZN' | 'AMD' | 'PLTR' | B20Symbol | BStockSymbol;
+export type CollateralSymbol =
+  'USD' | 'ETH' | 'TSLA' | 'AMZN' | 'AMD' | 'PLTR' | B20Symbol | BStockSymbol | XStockSymbol;
 export interface CollateralTerm {
   symbol: CollateralSymbol;
   /** Value counted toward coverage, % of market value (USD 100; volatile tokens lower). Per issuance, 0–100. */
@@ -251,7 +263,8 @@ export const NOTE_CHAIN_SHORT: Record<NoteChain, string> = {
 export const joinList = (xs: readonly string[], word: 'and' | 'or') =>
   xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${word} ${xs[xs.length - 1]}`;
 /** A chain key's label (a note chain's name, else the key itself). */
-export const chainLabel = (key: string) => (isNoteChain(key) ? NOTE_CHAIN_LABELS[key] : key);
+export const chainLabel = (key: string) =>
+  isNoteChain(key) ? NOTE_CHAIN_LABELS[key] : key === SOLANA_DEVNET ? 'Solana devnet' : key;
 /** EVM chain ids. */
 export const NOTE_CHAIN_IDS: Record<NoteChain, number> = {
   'robinhood-testnet': 46630,
@@ -293,6 +306,11 @@ export interface ChainToken {
    * (`delivers`) x its multiplier, delivered at shares / multiplier token units.
    */
   bstock?: { delivers: string; multiplierFeed: `0x${string}`; standIn: boolean; mainnetToken: `0x${string}` };
+  /**
+   * An xStock on Solana (on devnet notes.markets' test copy): `address` is the mint as 32 bytes, `mint` the same in
+   * base58. Valued as the share (`delivers`) x the mint's multiplier. Collateral only, locked on Solana.
+   */
+  xstock?: { delivers: string; mint: string; standIn: boolean; mainnetMint: string };
 }
 
 /** The multiplier feed of a token paid at shares / multiplier (a B20 stock or a bStock), if it is one. */
@@ -300,7 +318,8 @@ export const multiplierFeedOf = (t: Pick<ChainToken, 'b20' | 'bstock'> | null | 
   t?.b20?.multiplierFeed ?? t?.bstock?.multiplierFeed;
 
 /** Whether a token's contract exists (not the NOT_DEPLOYED placeholder of a stand-in still to deploy). */
-export const isDeployedToken = (t: Pick<ChainToken, 'address'> | null | undefined) => isDeployedAddress(t?.address);
+export const isDeployedToken = (t: Pick<ChainToken, 'address' | 'xstock'> | null | undefined) =>
+  t?.xstock ? !!t.xstock.mint : isDeployedAddress(t?.address);
 
 /**
  * The real tokens on each note chain; notes.markets mints none of them.
@@ -499,6 +518,43 @@ export const RECEIPT_SUFFIX: Record<NoteChain, string> = {
   'bnb-testnet': 'bnb',
 };
 
+/**
+ * Chains that only hold collateral: no note runs there. Solana devnet holds xStocks (test copies) in the
+ * notes_vault program for notes on Base Sepolia, the one home chain wired to it so far (docs/SOLANA.md).
+ */
+export type AssetOnlyChain = typeof SOLANA_DEVNET;
+export const ASSET_ONLY_CHAINS: readonly AssetOnlyChain[] = [SOLANA_DEVNET];
+export const isAssetOnlyChain = (c: string | null | undefined): c is AssetOnlyChain =>
+  !!c && (ASSET_ONLY_CHAINS as readonly string[]).includes(c);
+/** Any chain collateral can be held on. */
+export type AssetChain = NoteChain | AssetOnlyChain;
+export const ASSET_CHAIN_LABELS: Record<AssetOnlyChain, string> = { [SOLANA_DEVNET]: 'Solana devnet' };
+export const ASSET_CHAIN_SHORT: Record<AssetOnlyChain, string> = { [SOLANA_DEVNET]: 'Solana' };
+/** The receipt suffix of an asset-only chain: TSLAx locked on Solana backs a Base note as `TSLAx.sol`. */
+export const ASSET_ONLY_SUFFIX: Record<AssetOnlyChain, string> = { [SOLANA_DEVNET]: 'sol' };
+/** The home chains whose gateway is wired to each asset-only chain. */
+export const ASSET_ONLY_HOMES: Record<AssetOnlyChain, readonly NoteChain[]> = { [SOLANA_DEVNET]: ['base-sepolia'] };
+/** The tokens held on each asset-only chain. */
+export const ASSET_ONLY_TOKENS: Record<AssetOnlyChain, Record<string, ChainToken>> = {
+  [SOLANA_DEVNET]: Object.fromEntries(
+    XSTOCK_SYMBOLS.map((s) => {
+      const x = XSTOCKS[s];
+      return [
+        s,
+        {
+          token: s,
+          decimals: x.decimals,
+          address: solanaToBytes32(x.mint),
+          name: `${x.name} (test copy)`,
+          issuer: 'notes.markets test copy of an xStock (Backed)',
+          valuedAs: s,
+          xstock: { delivers: x.ticker, mint: x.mint, standIn: true, mainnetMint: x.mainnetMint },
+        } satisfies ChainToken,
+      ];
+    }),
+  ),
+};
+
 /** A receipt the home gateway mints for a token locked in the vault on another chain. */
 export interface RemoteToken {
   /** The receipt's symbol on the home chain (e.g. TSLA.rh). */
@@ -525,6 +581,15 @@ function lockable(home: NoteChain, asset: NoteChain): Partial<Record<CollateralS
   return out;
 }
 
+function lockableAssetOnly(asset: AssetOnlyChain): Partial<Record<CollateralSymbol, RemoteToken>> {
+  const out: Partial<Record<CollateralSymbol, RemoteToken>> = {};
+  for (const t of Object.values(ASSET_ONLY_TOKENS[asset])) {
+    if (!t.valuedAs) continue;
+    out[t.valuedAs] = { token: `${t.token}.${ASSET_ONLY_SUFFIX[asset]}`, decimals: t.decimals, locked: t };
+  }
+  return out;
+}
+
 /**
  * Collateral held on another chain (docs/CROSS-CHAIN.md), by the note's chain (home) and then the chain that holds
  * it (the term sheet's collateralChain). The token stays in a RemoteVault there; the note holds receipts that
@@ -543,7 +608,12 @@ export const REMOTE_COLLATERAL: Record<
 > = Object.fromEntries(
   NOTE_CHAINS.map((home) => [
     home,
-    Object.fromEntries(NOTE_CHAINS.filter((a) => a !== home).map((asset) => [asset, lockable(home, asset)])),
+    Object.fromEntries([
+      ...NOTE_CHAINS.filter((a) => a !== home).map((asset) => [asset, lockable(home, asset)] as const),
+      ...ASSET_ONLY_CHAINS.filter((a) => ASSET_ONLY_HOMES[a].includes(home)).map(
+        (asset) => [asset, lockableAssetOnly(asset)] as const,
+      ),
+    ]),
   ]),
 ) as Record<NoteChain, Record<string, Partial<Record<CollateralSymbol, RemoteToken>>>>;
 /** Whether the terms hold their collateral on another chain, not in the note itself. */
@@ -554,16 +624,19 @@ export const remoteCollateralOf = (
   p: Pick<ProductParams, 'chain' | 'collateralChain'> | null | undefined,
 ): Partial<Record<CollateralSymbol, RemoteToken>> | undefined =>
   isRemoteCollateral(p) ? REMOTE_COLLATERAL[noteChainOf(p)]?.[p!.collateralChain!] : undefined;
-/** The chains a note on `chain` may hold its collateral on, other than itself. */
+/** The note chains a note on `chain` may hold its collateral on, other than itself. */
 export const remoteCollateralChains = (chain: NoteChain): NoteChain[] =>
   Object.keys(REMOTE_COLLATERAL[chain] ?? {}).filter(isNoteChain);
+/** The asset-only chains (Solana) a note on `chain` may hold its collateral on. */
+export const assetOnlyCollateralChains = (chain: NoteChain): AssetOnlyChain[] =>
+  Object.keys(REMOTE_COLLATERAL[chain] ?? {}).filter(isAssetOnlyChain);
 /**
  * Every receipt symbol a gateway may mint, with where its token is locked (for labels and the template check). The
  * same receipt (TSLAc.base) can back notes on several home chains, each gateway minting its own: `homes` lists them.
  */
 export const RECEIPTS: Record<
   string,
-  { homes: NoteChain[]; asset: NoteChain; symbol: CollateralSymbol; locked: ChainToken }
+  { homes: NoteChain[]; asset: AssetChain; symbol: CollateralSymbol; locked: ChainToken }
 > = {};
 for (const home of NOTE_CHAINS)
   for (const [asset, m] of Object.entries(REMOTE_COLLATERAL[home]))
@@ -573,16 +646,26 @@ for (const home of NOTE_CHAINS)
       else
         RECEIPTS[r!.token] = {
           homes: [home],
-          asset: asset as NoteChain,
+          asset: asset as AssetChain,
           symbol: symbol as CollateralSymbol,
           locked: r!.locked,
         };
     }
-/** "TSLA.rh" -> the chain it is locked on (robinhood-testnet), from its suffix; null for a plain token. */
+/** "TSLA.rh" -> the NOTE chain it is locked on (robinhood-testnet), from its suffix; null for any other token. */
 export function receiptChain(token: string): NoteChain | null {
   const m = /\.([a-z]+)$/.exec(token);
   if (!m) return null;
   return (Object.entries(RECEIPT_SUFFIX).find(([, s]) => s === m[1])?.[0] as NoteChain | undefined) ?? null;
+}
+/** "TSLAx.sol" -> the chain it is locked on, note chain or asset-only (solana-devnet); null for a plain token. */
+export function receiptAssetChain(token: string): AssetChain | null {
+  const m = /\.([a-z]+)$/.exec(token);
+  if (!m) return null;
+  return (
+    receiptChain(token) ??
+    (Object.entries(ASSET_ONLY_SUFFIX).find(([, s]) => s === m[1])?.[0] as AssetOnlyChain | undefined) ??
+    null
+  );
 }
 
 /**
@@ -619,6 +702,8 @@ export const DEFAULT_HAIRCUT: Record<CollateralSymbol, number> = {
   AMZNB: 60,
   GOOGLB: 60,
   METAB: 60,
+  // xStocks locked on Solana (a test copy on devnet): the same.
+  TSLAx: 60,
 };
 export const COLLATERAL_SYMBOLS = Object.keys(DEFAULT_HAIRCUT) as CollateralSymbol[];
 export const DEFAULT_COLLATERAL: CollateralTerm[] = [{ symbol: 'USD', haircutPct: 100 }];
@@ -704,6 +789,8 @@ export function collateralTokenOf(
 export function collateralFeed(c: CollateralSymbol): FeedSpec | undefined {
   if (c === 'USD') return undefined;
   if (isB20Symbol(c)) return b20PriceFeed(c);
+  // An xStock has no feed of its own that the keeper can read: its share's feed, scaled by the two multipliers below.
+  if (isXStockSymbol(c)) return FEEDS[XSTOCKS[c].ticker as keyof typeof FEEDS];
   return FEEDS[c];
 }
 
@@ -711,8 +798,8 @@ export function collateralFeed(c: CollateralSymbol): FeedSpec | undefined {
  * The multiplier a collateral key's price is scaled by: a bStock (TSLAB…) is worth its share's price (collateralFeed)
  * x its multiplier (its BStockMultiplierFeed). Undefined for every other key (priced by one feed).
  */
-export function collateralMultiplierFeed(_c: CollateralSymbol): FeedSpec | undefined {
-  return undefined;
+export function collateralMultiplierFeed(c: CollateralSymbol): FeedSpec | undefined {
+  return isXStockSymbol(c) ? xstockMultiplierFeed(c) : undefined;
 }
 
 /**
@@ -721,8 +808,9 @@ export function collateralMultiplierFeed(_c: CollateralSymbol): FeedSpec | undef
  * bStock is worth feed / this x its own multiplier. Undefined for every other key.
  */
 export function collateralRefMultiplierFeed(c: CollateralSymbol): FeedSpec | undefined {
-  void c;
-  return undefined;
+  if (!isXStockSymbol(c)) return undefined;
+  const ticker = XSTOCKS[c].ticker;
+  return isRhStockTicker(ticker) ? rhMultiplierFeed(ticker) : undefined;
 }
 
 /**

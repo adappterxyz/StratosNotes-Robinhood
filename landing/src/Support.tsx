@@ -402,16 +402,19 @@ export default function Support() {
                     <td>
                       <span className="tag">Not built</span>
                     </td>
-                    <td>The issue wizard, the keeper and the note engine do not accept Solana collateral yet.</td>
+                    <td>
+                      The issue wizard does not offer Solana collateral yet: locking needs a Solana wallet in the app.
+                    </td>
                   </tr>
                   <tr>
                     <th scope="row">Pricing xStocks</th>
                     <td>
-                      <span className="tag">Not built</span>
+                      <span className="tag">Built, not live</span>
                     </td>
                     <td>
-                      Chainlink prices xStocks only through Data Streams. The plan is the share price times the token's
-                      multiplier, with a second source that must agree.
+                      The keeper values an xStock as Chainlink's share price times the token's multiplier, which it
+                      reads from the token on Solana. Run end to end on a copy of Base Sepolia. A second price source
+                      that must agree is not built yet, and Chainlink prices xStocks directly only through Data Streams.
                     </td>
                   </tr>
                   <tr>

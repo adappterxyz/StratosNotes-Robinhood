@@ -96,6 +96,8 @@ describe('real tokens on Robinhood Chain', () => {
       ...['TSLAc', 'AMZNc', 'NVDAc', 'AAPLc', 'MSFTc', 'METAc'].map((symbol) => ({ symbol, token: null })),
       // Binance's bStocks exist on BNB Chain only (stand-ins on its testnet).
       ...['TSLAB', 'NVDAB', 'AAPLB', 'MSFTB', 'AMZNB', 'GOOGLB', 'METAB'].map((symbol) => ({ symbol, token: null })),
+      // xStocks exist on Solana only.
+      { symbol: 'TSLAx', token: null },
     ]);
     expect(collateralChoices({ collateralChain: 'note' })).toEqual(collateralChoices({}));
     for (const c of collateralChoices({})) if (c.token) expect(isRetiredTestToken(c.token)).toBe(false);
@@ -283,9 +285,9 @@ describe('term sheets from the earlier Arbitrum build', () => {
 });
 
 describe('collateral on other chains', () => {
-  it('takes only the other note chains, by their chain keys', () => {
+  it('takes the other note chains by their chain keys, and Solana where a gateway is wired to it', () => {
     expect(Object.keys(REMOTE_COLLATERAL['robinhood-testnet'])).toEqual(['base-sepolia', 'bnb-testnet']);
-    expect(Object.keys(REMOTE_COLLATERAL['base-sepolia'])).toEqual(['robinhood-testnet', 'bnb-testnet']);
+    expect(Object.keys(REMOTE_COLLATERAL['base-sepolia'])).toEqual(['robinhood-testnet', 'bnb-testnet', 'solana-devnet']);
     expect(Object.keys(REMOTE_COLLATERAL['bnb-testnet'])).toEqual(['robinhood-testnet', 'base-sepolia']);
     expect(isRemoteCollateral({})).toBe(false);
     expect(isRemoteCollateral({ collateralChain: 'note' })).toBe(false);

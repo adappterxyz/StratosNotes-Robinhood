@@ -42,6 +42,13 @@ import {
 import { CMC_API, CMC_KEY_HEADER, cmcHistoryPath, decodeCmcHistory } from '../../packages/core/src/cmc';
 import type { FeedRef, PricePoint } from '../../packages/core/src/keeper';
 import { isRhMultiplierRef, rhTokenOfFeed } from '../../packages/core/src/products/robinhood-tokens';
+import {
+  decodeSolanaMints,
+  isSolanaMultiplierRef,
+  SOLANA_MINTS_PER_REQUEST,
+  SOLANA_RPC,
+  solanaMintBody,
+} from '../../packages/core/src/products/solana-stocks';
 
 export const httpFeedChainsSchema = z.record(
   z.object({
@@ -96,6 +103,76 @@ export const feedBatch = (
   }
   return JSON.stringify({ readings, tokens });
 };
+
+/** Solana JSON-RPC endpoints by chain key (solana-devnet…), for mint multiplier references. */
+export const solanaRpcsSchema = z.record(
+  z.object({ rpc: z.string().regex(/^https:\/\/[^\s/?#]+[^\s]*$/, 'an https:// URL') }),
+);
+export type SolanaRpcs = z.infer<typeof solanaRpcsSchema>;
+
+/**
+ * Runs on every node: the mints' accounts at finalized commitment, decoded to stock-token readings (aggregated as
+ * identical). `nowSec` is the run's agreed time, so every node picks the same multiplier in effect.
+ */
+export const solanaMints = (s: HTTPSendRequester, req: { rpc: string; mints: string[]; nowSec: number }): string => {
+  let tokens: TokenReading[];
+  try {
+    tokens = decodeSolanaMints(post(s, req.rpc, solanaMintBody(req.mints)), req.mints, req.nowSec);
+  } catch {
+    tokens = req.mints.map(() => ({ error: 'Solana RPC: request failed' }));
+  }
+  return JSON.stringify(tokens);
+};
+
+/**
+ * Read the mint behind every Solana multiplier reference in `wanted` (an xStock's scaled UI amount), by
+ * `${feedChain}:${lowercase 32-byte mint}`: the same keys and shape as an EVM stock token's reading. One HTTP call
+ * per Solana chain per SOLANA_MINTS_PER_REQUEST mints. A failed request fails its mints, not the run.
+ */
+export function solanaMintReadings(
+  runtime: Runtime<{ solanaRpcs?: SolanaRpcs }>,
+  wanted: FeedRef[],
+  nowSec: number,
+): Map<string, TokenReading> {
+  const out = new Map<string, TokenReading>();
+  const byChain = new Map<string, string[]>();
+  for (const f of wanted) {
+    if (!isSolanaMultiplierRef(f)) continue;
+    const list = byChain.get(f.feedChain) ?? [];
+    const mint = f.feed.toLowerCase();
+    if (!list.includes(mint)) list.push(mint);
+    byChain.set(f.feedChain, list);
+  }
+  const http = new HTTPClient();
+  for (const [name, mints] of byChain) {
+    const rpc = runtime.config.solanaRpcs?.[name]?.rpc ?? SOLANA_RPC[name];
+    if (!rpc) {
+      for (const m of mints) out.set(`${name}:${m}`, { error: `Solana RPC: no endpoint for ${name}` });
+      continue;
+    }
+    for (let i = 0; i < mints.length; i += SOLANA_MINTS_PER_REQUEST) {
+      const part = mints.slice(i, i + SOLANA_MINTS_PER_REQUEST);
+      let readings: TokenReading[];
+      try {
+        readings = JSON.parse(
+          http
+            .sendRequest(
+              runtime,
+              solanaMints,
+              consensusIdenticalAggregation<string>(),
+            )({ rpc, mints: part, nowSec })
+            .result(),
+        ) as TokenReading[];
+      } catch (e) {
+        const error = `Solana RPC: no consensus (${(e as Error).message})`;
+        readings = part.map(() => ({ error }));
+      }
+      part.forEach((m, j) => out.set(`${name}:${m}`, readings[j] ?? { error: 'Solana RPC: no reading' }));
+      runtime.log(`${name}: ${part.length} mint(s) read over HTTP JSON-RPC (finalized)`);
+    }
+  }
+  return out;
+}
 
 /** What the HTTP feed chains answered this run, by `${feedChain}:${lowercase address}`. */
 export interface HttpReadings {

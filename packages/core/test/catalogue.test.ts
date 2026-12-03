@@ -260,6 +260,8 @@ describe('the generated catalogue', () => {
       'AMZNB',
       'GOOGLB',
       'METAB',
+      // An xStock locked on Solana (a test copy on devnet): the share's price x the mint's multiplier.
+      'TSLAx',
     ]);
     const p: ProductParams = {
       ...EXAMPLE_PRODUCTS.fcn,
