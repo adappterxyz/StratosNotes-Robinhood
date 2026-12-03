@@ -1,0 +1,13 @@
+{
+  "name": "@sn/solana",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cargo build-sbf",
+    "test": "cargo test"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.13",
+    "@solana/web3.js": "^1.98.0"
+  }
+}

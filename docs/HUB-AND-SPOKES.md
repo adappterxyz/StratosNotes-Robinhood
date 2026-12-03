@@ -1,6 +1,6 @@
 # One note, any chain: home and spokes
 
-**Status: design approved 2026-12-03, nothing built yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
+**Status: design approved 2026-12-03. Built so far: the v3 gateway and the Solana vault (collateral only); no hub, desks or conversion route.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
 another chain, live) to subscriptions and payments. [SOLANA.md](SOLANA.md) is the Solana spoke.
 
 ## The model

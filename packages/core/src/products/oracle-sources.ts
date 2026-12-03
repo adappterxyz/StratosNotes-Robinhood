@@ -32,7 +32,7 @@ const EXPLORER_ADDRESS: Record<string, string> = {
 };
 
 /** The oracle sources of a feed reference ({ feed, feedChain }), primary first. */
-export function oracleSourcesOfFeed(f: { feed: string; feedChain: string }): OracleSource[] {
+export function oracleSourcesOfFeed(f: { feed: string; feedChain: string; assetClass?: string }): OracleSource[] {
   const chain = FEED_CHAIN_LABELS[f.feedChain] ?? f.feedChain;
   const { address, atlasId } = parseFeedRef(f.feed);
   if (isAtlasFeed(f.feed)) {
@@ -66,7 +66,7 @@ export function oracleSourcesOfFeed(f: { feed: string; feedChain: string }): Ora
       ref: address,
       url: base ? base + address : undefined,
       detail:
-        f.feedChain === RH_TOKEN_CHAIN
+        f.feedChain === RH_TOKEN_CHAIN && (f.assetClass ?? 'Stocks') === 'Stocks'
           ? "Robinhood's stock token (share price × the token's multiplier)"
           : f.feedChain === BASE_MAINNET_FEED_CHAIN
             ? "Coinbase's stock token (share price × the token's multiplier)"

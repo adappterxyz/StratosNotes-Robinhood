@@ -126,6 +126,7 @@
 }
 .sup-table .tag {
   display: inline-block;
+  white-space: nowrap;
 }
 .sup code {
   font-family: var(--font-mono);

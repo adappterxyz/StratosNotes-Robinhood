@@ -1,6 +1,10 @@
 # Solana: investing from Solana, and xStocks as collateral
 
-**Status: design approved 2026-12-03, nothing built yet.** Checked 2026-12-03.
+**Status: design approved 2026-12-03. Steps 1 and 2 of the build plan are done:** the v3 gateway is on Base Sepolia
+and the `notes_vault` program is on Solana devnet, wired to each other
+([deployments/solana/devnet.json](../deployments/solana/devnet.json), [solana/README.md](../solana/README.md)).
+The app, the keeper and the engine do not use them yet (steps 3–5), and nothing of Part 2 is built. Facts checked
+2026-12-03.
 
 Two additions, both keeping the rule in [CROSS-CHAIN.md](CROSS-CHAIN.md): a note has one home chain (its
 FlowEngine on Robinhood Chain, Base or BNB Chain), and Chainlink CCIP carries messages to the other chain.

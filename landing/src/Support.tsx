@@ -10,6 +10,7 @@ import proof from './proof.json';
 import rhXc from '../../deployments/crosschain/robinhood-testnet.json';
 import baseXc from '../../deployments/crosschain/base-sepolia.json';
 import bnbXc from '../../deployments/crosschain/bnb-testnet.json';
+import sol from '../../deployments/solana/devnet.json';
 import {
   ASSET_CLASSES,
   CASH_FAUCETS,
@@ -17,7 +18,6 @@ import {
   CHAIN_TOKENS,
   DEFAULT_HAIRCUT,
   FEED_CATALOGUE,
-  FEED_CHAIN_LABELS,
   FEEDS,
   GAS_FAUCETS,
   MAX_COLLATERAL,
@@ -42,6 +42,13 @@ import {
   type NoteChain,
   type ProductType,
 } from '../../packages/core/src/products/params';
+import {
+  oracleSourcesOfCollateral,
+  oracleSourcesOfFeed,
+  oracleSourcesShort,
+  type OracleSource,
+} from '../../packages/core/src/products/oracle-sources';
+import { SECOND_SOURCE_TOLERANCE_BPS, SECOND_SOURCE_TOLERANCE_CLOSED_BPS } from '../../packages/core/src/cmc';
 
 const APP_URL = '/app/';
 const ISSUE_URL = '/app/issue';
@@ -59,6 +66,15 @@ const XC: Record<string, XcRecord> = {
 };
 const DEPLOYED = Object.fromEntries(proof.deployments.map((d) => [d.key, d]));
 const explorerOf = (c: NoteChain) => DEPLOYED[c]?.explorer ?? '';
+
+const SOL_EXPLORER = (kind: 'address' | 'tx', id: string) =>
+  `https://explorer.solana.com/${kind}/${id}?cluster=${sol.solana.cluster}`;
+const SolAddr = ({ id, kind = 'address' }: { id: string; kind?: 'address' | 'tx' }) => (
+  <a className="mono addr" href={SOL_EXPLORER(kind, id)} target="_blank" rel="noopener">
+    {id.slice(0, 4)}…{id.slice(-4)}
+  </a>
+);
+const SOL_RUNS = sol.runs as Array<{ step: string; date: string; chain: 'solana' | 'base-sepolia'; tx: string }>;
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 function Addr({ chain, address }: { chain: NoteChain; address?: string }) {
@@ -93,13 +109,49 @@ const deliveries = (chain: NoteChain) =>
 
 /** How a collateral token is priced, in plain words. */
 function pricedBy(t: ChainToken): string {
-  if (t.valuedAs === 'USD') return 'Counted at $1';
-  if (t.b20) return `Chainlink ${t.token}/USD (per-token feed on Base)`;
-  if (t.bstock)
-    return `Chainlink ${t.bstock.delivers}/USD (Robinhood's token) ÷ its multiplier × this token's multiplier`;
-  const f = t.valuedAs ? FEEDS[t.valuedAs as keyof typeof FEEDS] : undefined;
-  return f ? `Chainlink ${t.valuedAs}/USD (${FEED_CHAIN_LABELS[f.feedChain] ?? f.feedChain})` : 'No price feed';
+  if (t.valuedAs === 'USD') return 'Counted at $1, no oracle';
+  const src = t.valuedAs ? oracleSourcesOfCollateral(t.valuedAs as CollateralSymbol) : [];
+  if (!src.length) return 'No price feed';
+  const [price, ...checks] = src;
+  return (
+    `${price.provider} ${t.valuedAs}/USD on ${price.chain}` +
+    checks.map((c) => `, checked against ${c.provider}`).join('')
+  );
 }
+
+/** One row of the data-sources table: every underlying priced the same way. */
+interface SourceGroup {
+  key: string;
+  sources: OracleSource[];
+  symbols: string[];
+  classes: string[];
+  /** Collateral tokens valued from the same source. */
+  collateral: string[];
+}
+const SOURCE_GROUPS: SourceGroup[] = (() => {
+  const out = new Map<string, SourceGroup>();
+  const group = (sources: OracleSource[]) => {
+    const key = `${oracleSourcesShort(sources)}: ${sources[0].detail}`;
+    const g = out.get(key) ?? { key, sources, symbols: [], classes: [], collateral: [] };
+    out.set(key, g);
+    return g;
+  };
+  for (const f of FEED_CATALOGUE) {
+    const g = group(oracleSourcesOfFeed(f));
+    g.symbols.push(f.symbol);
+    if (!g.classes.includes(f.assetClass)) g.classes.push(f.assetClass);
+  }
+  for (const c of NOTE_CHAINS)
+    for (const t of Object.values(CHAIN_TOKENS[c])) {
+      const sources = t.valuedAs ? oracleSourcesOfCollateral(t.valuedAs as CollateralSymbol) : [];
+      if (!sources.length) continue;
+      const g = group(sources);
+      if (!g.collateral.includes(t.token)) g.collateral.push(t.token);
+    }
+  return [...out.values()].sort((a, b) => b.symbols.length - a.symbols.length);
+})();
+const PROVIDERS = [...new Set(SOURCE_GROUPS.flatMap((g) => g.sources.map((x) => x.provider)))];
+const pct = (bps: number) => `${bps / 100}%`;
 const kindOf = (t: ChainToken) =>
   t.valuedAs === 'USD'
     ? 'Stablecoin'
@@ -134,6 +186,7 @@ const links: Array<[string, string]> = [
   ['#cash', 'Stablecoins'],
   ['#collateral', 'Collateral'],
   ['#underlyings', 'Underlyings'],
+  ['#sources', 'Data sources'],
   ['#notes', 'Note types'],
   ['#contracts', 'Contracts'],
 ];
@@ -260,11 +313,120 @@ export default function Support() {
               </table>
             </div>
             <p className="sup-foot">
-              Underlyings are the same on every chain: all {FEED_CATALOGUE.length} Chainlink prices below. A suffix
-              names where a token is locked: <code>.{RECEIPT_SUFFIX['robinhood-testnet']}</code> Robinhood Chain,{' '}
+              Underlyings are the same on every chain: all {FEED_CATALOGUE.length} prices below. A suffix names where a
+              token is locked: <code>.{RECEIPT_SUFFIX['robinhood-testnet']}</code> Robinhood Chain,{' '}
               <code>.{RECEIPT_SUFFIX['base-sepolia']}</code> Base, <code>.{RECEIPT_SUFFIX['bnb-testnet']}</code> BNB
               Chain.
             </p>
+
+            <h3 className="sup-h3" id="solana">
+              Being added: Solana
+            </h3>
+            <p className="sup-lead">
+              Solana is not in the app yet. The first part is built and running on Solana devnet: a vault that locks
+              tokenized stocks on Solana so they can back a note on another chain. Notes will not run on Solana; it is a
+              place to hold collateral and, later, to invest from.
+            </p>
+            <div className="sup-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Part</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Collateral vault on Solana</th>
+                    <td>
+                      <span className="tag ok">Deployed on devnet</span>
+                    </td>
+                    <td>
+                      Program <SolAddr id={sol.solana.program} />. Holds Token-2022 tokens, the standard xStocks are
+                      issued under.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Gateway for Solana collateral</th>
+                    <td>
+                      <span className="tag ok">Deployed on {NOTE_CHAIN_SHORT['base-sepolia']}</span>
+                    </td>
+                    <td>
+                      <Addr chain="base-sepolia" address={sol.home.gateway} />, connected to the vault by Chainlink
+                      CCIP. Robinhood Chain and BNB Chain have CCIP lanes to Solana too and are not wired yet.
+                    </td>
+                  </tr>
+                  {Object.entries(sol.tokens).map(([sym, t]) => (
+                    <tr key={sym}>
+                      <th scope="row">
+                        Test token <code>{sym}</code>
+                      </th>
+                      <td>
+                        <span className="tag ok">Registered</span>
+                      </td>
+                      <td>
+                        Our own test copy of an xStock (<SolAddr id={t.mint} />, {t.program}, {t.decimals} decimals).
+                        Locked, it appears on Base as <code>{t.receiptSymbol}</code>{' '}
+                        <Addr chain="base-sepolia" address={t.receipt} />.
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <th scope="row">Lock and release between Solana and Base</th>
+                    <td>
+                      <span className={`tag${SOL_RUNS.length ? ' ok' : ''}`}>{sol.runStatus}</span>
+                    </td>
+                    <td>
+                      {SOL_RUNS.map((r) => (
+                        <div key={r.tx}>
+                          {r.step}:{' '}
+                          {r.chain === 'solana' ? (
+                            <SolAddr kind="tx" id={r.tx} />
+                          ) : (
+                            <a
+                              className="mono addr"
+                              href={`${explorerOf('base-sepolia')}/tx/${r.tx}`}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              {short(r.tx)}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Pledging Solana tokens in the app</th>
+                    <td>
+                      <span className="tag">Not built</span>
+                    </td>
+                    <td>The issue wizard, the keeper and the note engine do not accept Solana collateral yet.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Pricing xStocks</th>
+                    <td>
+                      <span className="tag">Not built</span>
+                    </td>
+                    <td>
+                      Chainlink prices xStocks only through Data Streams. The plan is the share price times the token's
+                      multiplier, with a second source that must agree.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Investing from a Solana wallet</th>
+                    <td>
+                      <span className="tag">Designed</span>
+                    </td>
+                    <td>
+                      Pay in USDC on Solana and hold the note there, with the note itself running on its home chain.
+                      Nothing is built.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -405,9 +567,9 @@ export default function Support() {
                 .
               </li>
               <li>
-                <b>bStock prices.</b> bStock collateral is valued from the stock's Chainlink price and the token's
-                multiplier, not from the bStock's own market price. The two can differ, mostly when the US market is
-                closed. Chainlink publishes no price for a bStock itself.
+                <b>bStock prices.</b> Chainlink publishes no price for a bStock, so bStock collateral is valued at the
+                token's own price from Atlas on BNB Chain, around the clock. No Atlas price is used unless CoinMarketCap
+                agrees with it: see <a href="#sources">data sources</a>.
               </li>
               <li>
                 <b>Splits and dividends.</b> No stock token changes your balance in a split. Each has a multiplier, the
@@ -495,7 +657,7 @@ export default function Support() {
           <div className="wrap">
             <div className="section-head">
               <span className="eyebrow">Underlyings</span>
-              <h2>{FEED_CATALOGUE.length} Chainlink prices a note can be written on.</h2>
+              <h2>{FEED_CATALOGUE.length} prices a note can be written on.</h2>
               <p>
                 The same list on every chain. A note can follow one underlying or the worst of up to {MAX_UNDERLYINGS},
                 with up to {MAX_OBSERVATIONS} observation dates. Most often used: {POPULAR_UNDERLYINGS.join(', ')}.
@@ -516,12 +678,16 @@ export default function Support() {
                 <tbody>
                   {ASSET_CLASSES.map((cls) => {
                     const feeds = FEED_CATALOGUE.filter((f) => f.assetClass === cls);
-                    const sources = [...new Set(feeds.map((f) => FEED_CHAIN_LABELS[f.feedChain] ?? f.feedChain))];
+                    const sources = [...new Set(feeds.map((f) => oracleSourcesShort(oracleSourcesOfFeed(f))))];
                     return (
                       <tr key={cls}>
                         <th scope="row">{cls}</th>
                         <td className="r num">{feeds.length}</td>
-                        <td>Chainlink on {sources.join(' and ')}</td>
+                        <td>
+                          {sources.map((x) => (
+                            <div key={x}>{x}</div>
+                          ))}
+                        </td>
                         <td>
                           <Chips items={feeds.map((f) => f.symbol)} />
                         </td>
@@ -538,7 +704,87 @@ export default function Support() {
           </div>
         </section>
 
-        <section id="notes">
+        <section id="sources">
+          <div className="wrap">
+            <div className="section-head">
+              <span className="eyebrow">Data sources</span>
+              <h2>Where each price comes from.</h2>
+              <p>
+                Every fixing of a note (start price, coupon checks, barrier, final price) and every collateral valuation
+                is read from a source below and written to the note's chain by the keeper. The issue wizard shows the
+                same source next to each asset you pick.
+              </p>
+            </div>
+            <div className="sup-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Price from</th>
+                    <th scope="col">Read on</th>
+                    <th scope="col">What the price is of</th>
+                    <th scope="col">Second source</th>
+                    <th scope="col" className="r">
+                      Underlyings
+                    </th>
+                    <th scope="col">Classes</th>
+                    <th scope="col">Collateral it values</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SOURCE_GROUPS.map((g) => {
+                    const price = g.sources.find((x) => x.role === 'price')!;
+                    const checks = g.sources.filter((x) => x.role === 'check');
+                    return (
+                      <tr key={g.key}>
+                        <th scope="row">{price.provider}</th>
+                        <td>{price.chain}</td>
+                        <td>{price.detail[0].toUpperCase() + price.detail.slice(1)}</td>
+                        <td>
+                          {checks.length ? (
+                            checks.map((c) => <div key={c.provider}>{c.provider}</div>)
+                          ) : (
+                            <span className="muted">None</span>
+                          )}
+                        </td>
+                        <td className="r num">{g.symbols.length}</td>
+                        <td>{g.classes.join(', ') || <span className="muted">None</span>}</td>
+                        <td>
+                          <Chips items={g.collateral} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ul className="sup-notes">
+              <li>
+                <b>{PROVIDERS.length} providers.</b> Chainlink data feeds price crypto, forex, commodities and
+                Robinhood's and Coinbase's stock tokens. Atlas prices Binance's bStocks, which have no Chainlink feed.
+                CoinMarketCap never sets a price; it only has to agree with Atlas.
+              </li>
+              <li>
+                <b>Prices are read on mainnet.</b> The notes run on testnets, but every price is the real one: the
+                keeper reads the feed on the chain named above and writes it to the note.
+              </li>
+              <li>
+                <b>The second source.</b> An Atlas price is written only if CoinMarketCap's latest price is within{' '}
+                {pct(SECOND_SOURCE_TOLERANCE_BPS)} of it, or {pct(SECOND_SOURCE_TOLERANCE_CLOSED_BPS)} while the US
+                stock market is closed. Otherwise the check waits. An Atlas price older than 15 minutes is refused.
+              </li>
+              <li>
+                <b>Stock tokens are priced as tokens.</b> Chainlink's price of a Robinhood or Coinbase stock token is
+                the share price times the token's multiplier, so a split or a reinvested dividend does not move a note's
+                barrier. Atlas's price of a bStock is the token's own market price.
+              </li>
+              <li>
+                <b>Dollar tokens have no oracle.</b> USDG, USDC and nmUSD count at $1 as collateral.
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="notes" className="sup-alt">
           <div className="wrap">
             <div className="section-head">
               <span className="eyebrow">Note types</span>
@@ -573,7 +819,7 @@ export default function Support() {
           </div>
         </section>
 
-        <section id="contracts" className="sup-alt">
+        <section id="contracts">
           <div className="wrap">
             <div className="section-head">
               <span className="eyebrow">Contracts</span>

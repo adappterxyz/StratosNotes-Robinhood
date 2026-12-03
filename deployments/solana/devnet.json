@@ -1,0 +1,68 @@
+{
+  "status": "testing",
+  "note": "Collateral vault on Solana devnet, wired to a v3 gateway on Base Sepolia. Not used by the app or the keeper yet.",
+  "solana": {
+    "cluster": "devnet",
+    "selector": "16423721717087811551",
+    "router": "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C",
+    "program": "7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY",
+    "programBytes32": "0x660cc7ef0a4939764b58ffdef2023960f293ad36474e8820072e36717fe51e1b",
+    "sender": "FFBEob3qfC84qx6Eh31HnfAHcHSPJbNNUnXYfoieH36r",
+    "senderBytes32": "0xd3a5530d79ea13d469727ed22a544ea7128982ca1e445ac8a330220f0b1acd8b",
+    "upgradeAuthority": "EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF",
+    "deployTx": "3mjwEWezRXmtJN8r2tCxCsevC9kyBkkeRnJt1Sjr4wmiRexSRCWwHwjP44Xjd2hbTWuox94HRBYR43o3CR4StUBH",
+    "initTx": "4ChSU9ecmAJsmxJQRhcJeJ27wXhdybS75qe1L6mvFKk7idXKfgutVfMcWvEQihdMJv6mnQRdqVeUHVM5NbjVJqMT",
+    "build": "SBPF v3 (cargo build-sbf --arch v3 --tools-version v1.54), 337208 bytes"
+  },
+  "home": {
+    "chain": "base-sepolia",
+    "chainId": 84532,
+    "selector": "10344971235874465080",
+    "router": "0xD3b06cEbF099CE7DA4AcCf578aaebFDBd6e88a93",
+    "engine": "0x37184A9D436B9e8F2225cAFd5474E60A5d18FDEb",
+    "gateway": "0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d",
+    "version": 3,
+    "computeUnits": 200000,
+    "receiverAccounts": [
+      "0xa591c2a6ea47552ead09d292dbd28ad0acc68aaded937106e759c00c2f35932f",
+      "0x9064ac3f3594af514c5f0c53f1d9868f50348cab380b5f0ba5a7fea446b95b08"
+    ],
+    "writableBitmap": 2,
+    "feePoolWei": "10000000000000000"
+  },
+  "tokens": {
+    "TSLAx": {
+      "mint": "4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V",
+      "mintBytes32": "0x333736a84c577a72ebd19bc6aec59ff8e34ef003bdb6a8d3afd2149790c45f78",
+      "program": "Token-2022",
+      "decimals": 8,
+      "testCopy": true,
+      "receipt": "0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43",
+      "receiptSymbol": "TSLAx.sol",
+      "registerTx": "0x3dfb2c9cef6bb64d3a8c903e77e3534f0d9e707bdffcc98632a92f10fee06084"
+    }
+  },
+  "runStatus": "Lock run, release in transit",
+  "runs": [
+    {
+      "step": "Lock 5 TSLAx on Solana",
+      "date": "2026-12-03",
+      "chain": "solana",
+      "tx": "3dXPmq5kaGHjSLZGJfRaphA6keUJG7gjBKBqG1DDqDdSRomyE7X3Cda9bsU9J3C2Y9rsfPUvx1R6cJPCnMSpYZjX",
+      "messageId": "0xe3603f3de3aafcc7af87dbc9202cd64311e2308bbc86b9c896c9af958c2c7a6a"
+    },
+    {
+      "step": "5 TSLAx.sol minted on Base, 32 minutes later",
+      "date": "2026-12-03",
+      "chain": "base-sepolia",
+      "tx": "0xde50dc84884ffd89e2d6c98a8c0e7a0caa34cf9e137bdffbe5544d74518050c4"
+    },
+    {
+      "step": "Redeem 2 TSLAx.sol on Base to a Solana wallet",
+      "date": "2026-12-03",
+      "chain": "base-sepolia",
+      "tx": "0xf866d1c05adda7aa45f5283531456535984c52755f8e43c2747517ceabdd57fb",
+      "messageId": "0xd388fbbbfe2648bd6b465fb15bec8980d3d2ab16fc0c90f2fecf6c3d71d57f4c"
+    }
+  ]
+}
