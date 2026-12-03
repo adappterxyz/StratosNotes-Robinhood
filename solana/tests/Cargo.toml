@@ -1,0 +1,13 @@
+[package]
+name = "vault-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dev-dependencies]
+notes-vault = { path = "../programs/notes_vault", features = ["no-entrypoint"] }
+mock-ccip = { path = "../programs/mock_ccip", features = ["no-entrypoint"] }
+anchor-lang = "0.31.1"
+anchor-spl = "0.31.1"
+litesvm = "0.6"
+solana-sdk = "2"

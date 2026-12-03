@@ -1,0 +1,14 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+notes_vault = "7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY"
+mock_ccip = "8HV8x2nQ9bJ6wN8TCrbJECKNdfPFyovge4WqJfrRXN1Z"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
