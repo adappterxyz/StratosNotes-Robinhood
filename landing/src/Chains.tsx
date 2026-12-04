@@ -3,22 +3,32 @@
  *  - ChainFlow: an animated four-step diagram of cross-chain collateral (lock, message, count, release) for one
  *    example route per collateral chain. It advances on its own while on screen; hover, focus or a click on a step
  *    holds it. With reduced motion it never advances by itself and nothing travels.
- *  - One card per chain (mark, cash token, its stock tokens), read from packages/core like /support.
+ *  - One card per chain (mark, cash token, its stock tokens), read from packages/core like /support. Solana has a
+ *    card of its own: no note runs there, it holds collateral and takes subscriptions for a note on Base.
  */
 import { useEffect, useRef, useState } from 'react';
 import {
+  ASSET_CHAIN_SHORT,
+  ASSET_ONLY_CHAINS,
+  ASSET_ONLY_HOMES,
+  ASSET_ONLY_TOKENS,
   CHAIN_CASH,
   NOTE_CHAINS,
   NOTE_CHAIN_SHORT,
   REMOTE_COLLATERAL,
   collateralChoices,
+  isNoteChain,
+  type AssetChain,
   type CollateralSymbol,
   type NoteChain,
 } from '../../packages/core/src/products/params';
 
+const short = (c: AssetChain) => (isNoteChain(c) ? NOTE_CHAIN_SHORT[c] : ASSET_CHAIN_SHORT[c]);
+
 /** One example per collateral chain: [note chain, collateral chain, collateral symbol]. */
-const ROUTES: Array<{ home: NoteChain; asset: NoteChain; symbol: CollateralSymbol }> = [
+const ROUTES: Array<{ home: NoteChain; asset: AssetChain; symbol: CollateralSymbol }> = [
   { home: 'base-sepolia', asset: 'robinhood-testnet', symbol: 'TSLA' },
+  { home: 'base-sepolia', asset: 'solana-devnet', symbol: 'TSLAx' as CollateralSymbol },
   { home: 'bnb-testnet', asset: 'base-sepolia', symbol: 'USD' },
   { home: 'robinhood-testnet', asset: 'bnb-testnet', symbol: 'TSLAB' },
 ];
@@ -54,8 +64,8 @@ function ChainFlow() {
   const remote = REMOTE_COLLATERAL[r.home][r.asset][r.symbol]!;
   const token = remote.locked.token;
   const receipt = remote.token;
-  const on = NOTE_CHAIN_SHORT[r.asset];
-  const home = NOTE_CHAIN_SHORT[r.home];
+  const on = short(r.asset);
+  const home = short(r.home);
 
   const steps: Array<[string, string]> = [
     ['Lock', `${token} goes into a vault on ${on}.`],
@@ -88,7 +98,7 @@ function ChainFlow() {
                 setStep(0);
               }}
             >
-              {t} · {NOTE_CHAIN_SHORT[x.asset]} → {NOTE_CHAIN_SHORT[x.home]}
+              {t} · {short(x.asset)} → {short(x.home)}
             </button>
           );
         })}
@@ -177,8 +187,8 @@ export default function Chains() {
       <div className="snap">
         <div className="wrap">
           <div className="section-head" data-reveal>
-            <span className="eyebrow">Where notes run</span>
-            <h2>Three chains. One engine.</h2>
+            <span className="eyebrow">Chains</span>
+            <h2>Four chains. One engine.</h2>
           </div>
           <div className="chain-cards">
             {NOTE_CHAINS.map((c) => (
@@ -197,10 +207,27 @@ export default function Chains() {
                 </span>
               </div>
             ))}
+            {ASSET_ONLY_CHAINS.map((c) => (
+              <div key={c} className="chain-card" data-reveal>
+                <div className="chain-name">
+                  <img src="/logos/solana-mark.svg" alt="" height={20} />
+                  {ASSET_CHAIN_SHORT[c]}
+                </div>
+                <span className="chain-cash">
+                  Invest and get paid in <b>USDC</b>. The note runs on{' '}
+                  {ASSET_ONLY_HOMES[c].map((h) => NOTE_CHAIN_SHORT[h]).join(', ')}.
+                </span>
+                <span className="chain-toks">
+                  {Object.keys(ASSET_ONLY_TOKENS[c]).map((t) => (
+                    <code key={t}>{t}</code>
+                  ))}
+                </span>
+              </div>
+            ))}
           </div>
           <p className="chain-foot" data-reveal>
-            Testnets. The stock tokens on Base and BNB Chain, and nmUSD, are our own test copies.{' '}
-            <a href="/support">Everything supported →</a>
+            Testnets. The stock tokens on Base, BNB Chain and Solana, and nmUSD, are our own test copies. Investing from
+            Solana is built and has not run on the live testnet yet. <a href="/support">Everything supported →</a>
           </p>
         </div>
       </div>

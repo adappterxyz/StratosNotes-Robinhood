@@ -3062,8 +3062,13 @@ h2 {
 .chain-cards {
   margin-top: clamp(40px, 6vw, 72px);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+@media (max-width: 1180px) {
+  .chain-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .chain-card {
   border: 1px solid rgba(255, 255, 255, 0.14);

@@ -195,6 +195,10 @@ export default function Stage({ side, onSide, onTry }: { side: Side; onSide: (s:
                 <img src="/logos/bnb-chain.svg" alt="BNB Chain" height={18} />
               </span>
               <span className="built-mark">
+                <img src="/logos/solana-mark.svg" alt="" height={16} />
+                Solana
+              </span>
+              <span className="built-mark">
                 <img src="/logos/chainlink-blue.svg" alt="Chainlink" height={20} />
               </span>
             </div>

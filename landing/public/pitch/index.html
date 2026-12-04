@@ -380,20 +380,20 @@ svg text { font-family: var(--font-mono); }
       <!-- 1 · Title -->
       <section class="slide s1" aria-label="notes.markets" data-scene="hero"
         data-time="Opening"
-        data-notes="notes.markets lets anyone issue a structured note on-chain in minutes, on any of 155 prices: stocks, crypto, FX, gold and tokenized stocks. The issuer pledges collateral, mints the note, raises stablecoins from investors, and every fixing and coupon runs on schedule with no manual step. It is live on three testnets: Robinhood Chain, Base and BNB Chain.">
+        data-notes="notes.markets lets anyone issue a structured note on-chain in minutes, on any of 155 prices: stocks, crypto, FX, gold and tokenized stocks. The issuer pledges collateral, mints the note, raises stablecoins from investors, and every fixing and coupon runs on schedule with no manual step. It is on four testnets: notes run on Robinhood Chain, Base and BNB Chain, and from Solana an issuer can pledge tokenized stocks and an investor can buy with USDC.">
         <div class="scene-slot" data-slot></div>
         <div class="veil" aria-hidden="true"></div>
         <div class="hero">
           <div class="brandrow" data-r><span class="wordmark" aria-label="notes.markets"><svg viewBox="0 0 100 108" aria-hidden="true"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text" aria-hidden="true"><b>notes</b><i></i><span>markets</span></span></span></div>
           <div class="hero-copy">
-            <span class="badge" data-r style="--d:80ms"><i></i>Investor deck · pre-seed · Robinhood Chain, Base, BNB Chain</span>
+            <span class="badge" data-r style="--d:80ms"><i></i>Investor deck · pre-seed · Robinhood Chain, Base, BNB Chain, Solana</span>
             <h1 class="h1" data-r style="--d:160ms">A bespoke instrument for every market.</h1>
             <p class="sub" data-r style="--d:260ms">On-chain structured notes, live in minutes. Collateralize, mint, raise stablecoins, and let oracles and automation handle every fixing and coupon.</p>
           </div>
           <ul class="pains hook">
             <li data-r style="--d:520ms"><h3>155 underlyings</h3><p>Stocks, stock tokens, crypto, FX and gold, priced by Chainlink and Atlas.</p></li>
             <li data-r style="--d:640ms"><h3>One engine</h3><p>Every product is data on one contract, not a new deploy.</p></li>
-            <li data-r style="--d:760ms"><h3>Live on three testnets</h3><p>Robinhood Chain, Base and BNB Chain. Not audited yet.</p></li>
+            <li data-r style="--d:760ms"><h3>On four testnets</h3><p>Robinhood Chain, Base, BNB Chain and Solana. Not audited yet.</p></li>
           </ul>
         </div>
       </section>
@@ -412,7 +412,7 @@ svg text { font-family: var(--font-mono); }
         </div>
         <div class="callout" data-r style="--d:700ms">
           <span class="k">And on-chain</span>
-          <p>Tokenized stocks now trade on Robinhood Chain, Base and BNB Chain. Their holders can't raise against them or earn on them without selling, and on-chain investors mostly get variable vault yields, not a term sheet.</p>
+          <p>Tokenized stocks now trade on Robinhood Chain, Base, BNB Chain and Solana. Their holders can't raise against them or earn on them without selling, and on-chain investors mostly get variable vault yields, not a term sheet.</p>
         </div>
       </section>
 
@@ -482,15 +482,15 @@ svg text { font-family: var(--font-mono); }
       <!-- 5 · Why now -->
       <section class="slide s5" aria-label="Why now"
         data-time="Why now"
-        data-notes="Two things changed. Tokenized stocks now exist on Robinhood Chain, Base and BNB Chain, so a note can take a stock token as collateral and deliver it at maturity; collateral can also stay locked on one chain and back a note on another. And the calculation and paying agent can be automated: Chainlink CRE runs each payment step. For Binance's stock tokens, Atlas sets every price around the clock and CoinMarketCap has to agree before it is written. 155 prices can be an underlying. On Base and BNB Chain testnets the stock tokens are our own test copies; the prices are the real mainnet ones.">
+        data-notes="Two things changed. Tokenized stocks now exist on Robinhood Chain, Base, BNB Chain and Solana, so a note can take a stock token as collateral and deliver it at maturity; collateral can also stay locked on one chain and back a note on another, which is how xStocks on Solana back a note on Base. And the calculation and paying agent can be automated: Chainlink CRE runs each payment step. For Binance's stock tokens, Atlas sets every price around the clock and CoinMarketCap has to agree before it is written. 155 prices can be an underlying. On Base, BNB Chain and Solana testnets the stock tokens are our own test copies; the prices are the real mainnet ones.">
         <div class="eyebrow" data-r><b>05</b>Why now</div>
         <h2 class="h2" data-r style="--d:100ms">The stocks are on-chain. The back office can be automated.</h2>
         <div class="now">
           <div class="nowcol" data-r style="--d:240ms">
-            <span class="k">Robinhood Chain · Base · BNB Chain</span>
-            <h3>Stock tokens where the note runs</h3>
-            <p>A stock token can back a note and be delivered at maturity. Collateral can also stay locked on another chain.</p>
-            <div class="chips"><span class="k slate">Collateral whitelist</span><span class="chip">USDG</span><span class="chip">USDC</span><span class="chip">WETH</span><span class="chip">TSLA</span><span class="chip">AMZN</span><span class="chip">AMD</span><span class="chip">PLTR</span><span class="chip">+13 test copies</span></div>
+            <span class="k">Robinhood Chain · Base · BNB Chain · Solana</span>
+            <h3>Stock tokens on four chains</h3>
+            <p>A stock token can back a note and be delivered at maturity. Collateral can also stay locked on another chain: xStocks on Solana back a note on Base.</p>
+            <div class="chips"><span class="k slate">Collateral whitelist</span><span class="chip">USDG</span><span class="chip">USDC</span><span class="chip">WETH</span><span class="chip">TSLA</span><span class="chip">AMZN</span><span class="chip">AMD</span><span class="chip">PLTR</span><span class="chip">+14 test copies</span></div>
           </div>
           <div class="nowcol" data-r style="--d:360ms">
             <span class="k">Chainlink · Atlas · CoinMarketCap</span>
@@ -532,19 +532,19 @@ svg text { font-family: var(--font-mono); }
       <!-- 7 · Traction -->
       <section class="slide s7t" aria-label="Traction"
         data-time="Traction"
-        data-notes="What's real today: the full product is live on three testnets. Notes have been issued, subscribed, fixed and run through their schedule, including the missed-payment path, where the note defaults on-chain as designed. On BNB Chain, five notes on Binance's stock tokens ran from start price to redemption on Atlas and CoinMarketCap prices. That build finished in the top 5 at BNB Hack Bangkok and won a prize in the CoinMarketCap and Atlas track. Earlier, a Solana build of this engine won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon. No users or revenue yet: this round funds the audit and the first real notes.">
+        data-notes="What's real today: the full product is live on three testnets, and Solana is the fourth chain. Tokenized stocks locked on Solana have backed a note on Base on testnet, and buying a note from a Solana wallet with USDC is built and deployed, with its first live run still to come. Notes have been issued, subscribed, fixed and run through their schedule, including the missed-payment path, where the note defaults on-chain as designed. On BNB Chain, five notes on Binance's stock tokens ran from start price to redemption on Atlas and CoinMarketCap prices. That build finished in the top 5 at BNB Hack Bangkok and won a prize in the CoinMarketCap and Atlas track. Earlier, a Solana build of this engine won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon. No users or revenue yet: this round funds the audit and the first real notes.">
         <div class="eyebrow" data-r><b>07</b>Traction</div>
         <h2 class="h2" data-r style="--d:100ms">Built, live on testnet, and run end to end.</h2>
         <ol class="tl" data-r style="--d:240ms">
           <li><span class="k">TOKEN2049 Origins</span><h3>Best Use of Chainlink CRE</h3><p>Earlier Solana build of the same engine.</p></li>
           <li><span class="k">24 Oct 2026</span><h3>TSLA note, paid in full</h3><p>Earlier build: strike fixed by Chainlink CRE, collateral released. The default path ran too.</p></li>
-          <li><span class="k">Nov 2026</span><h3>Three chains live</h3><p>Robinhood Chain, Base and BNB Chain testnets; cross-chain collateral built.</p></li>
+          <li><span class="k">Nov–Dec 2026</span><h3>Four chains</h3><p>Robinhood Chain, Base and BNB Chain testnets, then Solana devnet; cross-chain collateral run.</p></li>
           <li><span class="k">Nov 2026</span><h3>Stock-token notes, end to end</h3><p>Five notes on BNB Chain, priced by Atlas and confirmed by CoinMarketCap.</p></li>
           <li><span class="k">27 Nov 2026</span><h3>BNB Hack Bangkok</h3><p>Top 5, and prize winner in the CoinMarketCap × Atlas track.</p></li>
         </ol>
         <div class="livebar" data-r style="--d:600ms">
           <div><span class="k slate">App</span><b>notes.markets</b><span>live, open to any verified wallet</span></div>
-          <div><span class="k slate">Chains</span><b>Three testnets</b><span>Robinhood Chain, Base, BNB Chain</span></div>
+          <div><span class="k slate">Chains</span><b>Four testnets</b><span>Robinhood Chain, Base, BNB Chain, Solana</span></div>
           <div><span class="k slate">Library</span><b>8 ready-made notes</b><span>plus the wizard and AI issuance</span></div>
         </div>
         <p class="honest" data-r style="--d:700ms">No users, volume or revenue yet. Testnet only, not audited.</p>
@@ -589,7 +589,7 @@ svg text { font-family: var(--font-mono); }
           <div class="q">Cash now, without selling</div><div class="n"><b class="y">Yes</b>the full amount subscribed</div><div><b class="no">No</b>a small premium only</div><div><b class="y">Yes</b>the amount borrowed</div>
           <div class="q">Repay less if the stock collapses</div><div class="n"><b class="y">Yes</b>below the barrier</div><div><b class="mid">At a price</b>only by buying puts</div><div><b class="no">No</b>the full loan is owed</div>
           <div class="q">No overnight liquidation</div><div class="n"><b class="y">Yes</b>checked on set dates, with time to top up</div><div><b class="y">Yes</b></div><div><b class="no">No</b>liquidated on any sharp drop</div>
-          <div class="q">Works on stock tokens today</div><div class="n"><b class="y">Yes</b>on testnet, on three chains</div><div><b class="no">Barely</b>almost no on-chain market</div><div><b class="mid">Partly</b>a few tokens, a few venues</div>
+          <div class="q">Works on stock tokens today</div><div class="n"><b class="y">Yes</b>on testnet, on four chains</div><div><b class="no">Barely</b>almost no on-chain market</div><div><b class="mid">Partly</b>a few tokens, a few venues</div>
         </div>
         <p class="cmp-line" data-r style="--d:420ms">The only one of the three that gives a holder <span>cash, downside protection and the upside</span> together.</p>
         <p class="foot-note" data-r style="--d:520ms">The cost: a coupon, more collateral than is raised, and investors must subscribe. Availability of options and loans on stock tokens is our reading of the market, Nov 2026.</p>
@@ -662,7 +662,7 @@ svg text { font-family: var(--font-mono); }
         <div class="eyebrow" data-r><b>13</b>Roadmap</div>
         <h2 class="h2" data-r style="--d:100ms">Audit, mainnet, then the first issuers.</h2>
         <ol class="road" data-r style="--d:240ms">
-          <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine and app on three chains, 155 underlyings, two-source prices, AI issuance.</p></li>
+          <li class="done"><span class="k">Done</span><h3>Testnet product</h3><p>Engine and app on four chains, 155 underlyings, two-source prices, AI issuance.</p></li>
           <li><span class="k">1</span><h3>Independent audit</h3><p>The engine and the note token.</p></li>
           <li><span class="k">2</span><h3>Mainnet, real stock tokens</h3><p>Robinhood Chain and BNB Chain; in-house notes first.</p></li>
           <li><span class="k">3</span><h3>First outside issuers</h3><p>Holders of stock tokens: exchanges, market makers, treasuries.</p></li>
@@ -689,7 +689,7 @@ svg text { font-family: var(--font-mono); }
         </div>
         <div class="close" data-r style="--d:800ms">
           <span class="wordmark xl" aria-label="notes.markets"><svg viewBox="0 0 100 108" aria-hidden="true"><path d="M14 0H72L100 28V94a14 14 0 0 1-14 14H14A14 14 0 0 1 0 94V14A14 14 0 0 1 14 0Z" fill="#0E1116"/><path d="M72 0V20a8 8 0 0 0 8 8H100Z" fill="#4A5060"/><polyline points="17,82 37,82 55,52 80,52" fill="none" stroke="#12A971" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm-text" aria-hidden="true"><b>notes</b><i></i><span>markets</span></span></span>
-          <span class="live"><i></i>notes.markets · live on three testnets · not audited</span>
+          <span class="live"><i></i>notes.markets · on four testnets · not audited</span>
         </div>
       </section>
 

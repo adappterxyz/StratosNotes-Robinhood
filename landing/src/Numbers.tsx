@@ -5,9 +5,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Ticker from './Ticker';
 import {
+  ASSET_ONLY_CHAINS,
+  ASSET_ONLY_TOKENS,
   CHAIN_TOKENS,
   FEED_CATALOGUE,
   NOTE_CHAINS,
+  assetOnlyCollateralChains,
   collateralChoices,
   remoteCollateralChains,
 } from '../../packages/core/src/products/params';
@@ -26,12 +29,15 @@ const collateralTokens = NOTE_CHAINS.reduce(
     n +
     Object.values(CHAIN_TOKENS[c]).filter((t) => collateralChoices({ chain: c }).some((x) => x.token === t.token))
       .length,
+  ASSET_ONLY_CHAINS.reduce((n, c) => n + Object.keys(ASSET_ONLY_TOKENS[c]).length, 0),
+);
+const routes = NOTE_CHAINS.reduce(
+  (n, c) => n + remoteCollateralChains(c).length + assetOnlyCollateralChains(c).length,
   0,
 );
-const routes = NOTE_CHAINS.reduce((n, c) => n + remoteCollateralChains(c).length, 0);
 
 const STATIC: Array<[number, string]> = [
-  [NOTE_CHAINS.length, 'chains'],
+  [NOTE_CHAINS.length + ASSET_ONLY_CHAINS.length, 'chains'],
   [FEED_CATALOGUE.length, 'underlyings'],
   [collateralTokens, 'collateral tokens'],
   [routes, 'cross-chain routes'],

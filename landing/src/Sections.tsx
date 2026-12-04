@@ -299,7 +299,7 @@ export function ForIssuers() {
     ['Launch in minutes', 'Pick a template. The term sheet writes itself.'],
     ['Fund against collateral', 'Lock tokens, raise stablecoins, keep your view.'],
     ['Automated operations', 'Chainlink runs every price check and payment.'],
-    ['Onchain distribution', 'Any verified wallet can subscribe, on three chains.'],
+    ['Onchain distribution', 'Verified wallets subscribe on three chains, or from Solana in USDC.'],
   ];
   // For a holder of stock tokens: issuing a note against borrowing on them or trading options. Each cell is a
   // verdict word and a short reason; the note's column is the highlighted one.
@@ -325,7 +325,7 @@ export function ForIssuers() {
     ],
     [
       'Works on stock tokens today',
-      ['y', 'Yes', 'on testnet, on three chains'],
+      ['y', 'Yes', 'on testnet, on four chains'],
       ['no', 'Barely', 'almost no on-chain market'],
       ['mid', 'Partly', 'a few tokens, a few venues'],
     ],

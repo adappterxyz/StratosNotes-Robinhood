@@ -325,12 +325,12 @@ export default function Support() {
             </p>
 
             <h3 className="sup-h3" id="solana">
-              Being added: Solana
+              Solana
             </h3>
             <p className="sup-lead">
-              Solana is not in the app yet. The first part is built and running on Solana devnet: a vault that locks
-              tokenized stocks on Solana so they can back a note on another chain. Notes will not run on Solana; it is a
-              place to hold collateral and, later, to invest from.
+              Solana is the fourth chain, on devnet. Notes do not run there: it is where collateral is held and where
+              investors pay from. A vault locks tokenized stocks on Solana to back a note on Base, and a Solana wallet
+              can buy a note on Base with USDC and be paid in USDC on Solana.
             </p>
             <div className="sup-table">
               <table>
@@ -439,11 +439,14 @@ export default function Support() {
                   <tr>
                     <th scope="row">Investing from a Solana wallet</th>
                     <td>
-                      <span className="tag">Designed</span>
+                      <span className="tag ok">Deployed on devnet</span>
                     </td>
                     <td>
-                      Pay in USDC on Solana and hold the note there, with the note itself running on its home chain.
-                      Nothing is built.
+                      Program <SolAddr id={sol.access.program} /> on Solana takes USDC and holds the investor&apos;s
+                      position; on Base a hub <Addr chain="base-sepolia" address={sol.access.home.hub} /> subscribes to
+                      the note for them, and claims are paid in USDC on Solana or to a Base address. The Base side has
+                      run on a copy of Base Sepolia through Chainlink&apos;s router. No subscription has crossed on the
+                      live testnet yet.
                     </td>
                   </tr>
                 </tbody>
