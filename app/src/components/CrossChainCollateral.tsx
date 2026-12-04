@@ -10,5 +10,9 @@
  * Every message waits for the source chain to be final, so each direction takes roughly 15–25 minutes.
  */
 export { LockOnAssetChain } from './crosschain/LockOnAssetChain';
+export { LockOnSolana } from './crosschain/LockOnSolana';
+export { SolanaReturns } from './crosschain/SolanaReturns';
+export { SolanaWalletRow } from './crosschain/SolanaWalletRow';
+export { isSolanaKey, useSolana, useSolanaAll } from './crosschain/solanaWallet';
 export { RedeemOnAssetChain } from './crosschain/RedeemOnAssetChain';
 export { useAutoReleased, useCrossChain, useCrossChainLegs, useGatewayVersion } from './crosschain/legs';

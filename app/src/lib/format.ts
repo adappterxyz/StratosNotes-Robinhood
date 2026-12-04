@@ -1,5 +1,5 @@
 import type { NoteView } from '@sn/sdk';
-import { NOTE_CHAIN_SHORT, receiptChain } from '@sn/core';
+import { ASSET_CHAIN_SHORT, isAssetOnlyChain, NOTE_CHAIN_SHORT, receiptAssetChain } from '@sn/core';
 import { BaseError, ContractFunctionRevertedError } from 'viem';
 
 export const fmtMoney = (x: number, dp = 2) =>
@@ -46,8 +46,8 @@ export const isReceipt = (token: string) => /\.[a-z]+$/.test(token);
 export const lockedAsset = (token: string) => token.replace(/\.[a-z]+$/, '');
 /** Where a receipt's token is locked ("Robinhood Chain", "Base"), or "another chain" for a suffix no gateway mints. */
 export const lockedOn = (token: string) => {
-  const c = receiptChain(token);
-  return c ? NOTE_CHAIN_SHORT[c] : 'another chain';
+  const c = receiptAssetChain(token);
+  return c ? (isAssetOnlyChain(c) ? ASSET_CHAIN_SHORT[c] : NOTE_CHAIN_SHORT[c]) : 'another chain';
 };
 /** "TSLA on Robinhood Chain" / "USDC on Base" for a receipt, else the token itself. */
 export const lockedAssetWhere = (token: string) =>

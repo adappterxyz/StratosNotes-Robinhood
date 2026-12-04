@@ -9,8 +9,10 @@
  * A deployment file without an `engine` (the placeholder before a fresh deploy), or none at all, is skipped: the
  * configs list only deployed chains. Each home chain with a valid deployments/crosschain/<home>.json (checked with
  * checkCrossChainDeployment) is served a `crossChain` (role 'home': its gateway and the vault behind it on the other
- * chain) and its receipts as tokens; a legacy deployments/crosschain-testnet.json is read last. The pure parts live in
- * packages/core/src/served-config.ts (unit-tested).
+ * chain) and its receipts as tokens; a legacy deployments/crosschain-testnet.json is read last. A home chain named by a
+ * valid deployments/solana/<cluster>.json is also served `solana` (the vault on Solana, its own HomeGatewayV3) and the
+ * receipts of tokens locked there (TSLAx.sol). The pure parts live in packages/core/src/served-config.ts and
+ * solana-vault.ts (unit-tested).
  *
  * Generic, unused today: deployments/archive/v<N>/<chain>.json would name earlier engines whose notes stay on them
  * (served as `legacyEngines`), and deployments/archive/xc-<n>/crosschain-testnet.json replaced gateway–vault pairs.
@@ -19,6 +21,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { CrossChainDeployment } from '../packages/core/src/crosschain';
+import { pickSolana, servedSolana, solanaReceiptsOn, type SolanaDeployment } from '../packages/core/src/solana-vault';
 import { TEST_CASH_TOKEN } from '../packages/core/src/products/params';
 import {
   pickCrossChain,
@@ -89,6 +92,19 @@ const xcFiles = [
 ];
 const { xs: XC, warnings } = pickCrossChain(xcFiles.map((file) => ({ file, data: read<CrossChainDeployment>(file) })));
 for (const w of warnings) console.warn(w);
+/** Solana collateral: one deployments/solana/<cluster>.json per cluster (checked with checkSolanaDeployment). */
+const SOL_DIR = 'deployments/solana';
+const solana = pickSolana(
+  (existsSync(SOL_DIR) ? readdirSync(SOL_DIR) : [])
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => ({ file: `${SOL_DIR}/${f}`, data: read<SolanaDeployment>(`${SOL_DIR}/${f}`) })),
+);
+for (const w of solana.warnings) console.warn(w);
+/** A record whose home engine is not the chain's current one has no notes to back: not served. */
+const SOL = solana.sols.filter((s) =>
+  deployed.some((c) => c.key === s.home.chain && c.d.engine.toLowerCase() === s.home.engine.toLowerCase()),
+);
 /** The current engine's replaced gateway–vault pairs (deployments/archive/xc-<n>/crosschain-testnet.json). */
 const PREVIOUS_XC: CrossChainDeployment[] = (existsSync(ARCHIVE) ? readdirSync(ARCHIVE) : [])
   .filter((d) => /^xc-\d+$/.test(d))
@@ -109,8 +125,15 @@ const api = {
     // Cash: Paxos's testnet USDG on Robinhood Chain, Circle's testnet USDC on Base Sepolia (core CHAIN_CASH).
     // The TokenFaucet (test tokens) is retired: not served.
     stablecoin: servedStablecoin(c.key),
-    tokens: { ...legacyCash(c.d.tokens), ...realTokens(c.key), ...receiptsOn(XC, c.key) },
+    tokens: {
+      ...legacyCash(c.d.tokens),
+      ...realTokens(c.key),
+      ...receiptsOn(XC, c.key),
+      ...solanaReceiptsOn(SOL, c.key),
+    },
     ...(servedCrossChain(XC, c.key) ? { crossChain: servedCrossChain(XC, c.key) } : {}),
+    // Collateral locked on Solana (docs/SOLANA.md): the vault there and this chain's HomeGatewayV3 and receipts.
+    ...(servedSolana(SOL, c.key).length ? { solana: servedSolana(SOL, c.key) } : {}),
     // Earlier engines: their notes render and their holders withdraw and settle with the engine's own address,
     // lens and ABI; their cross-chain receipts (symbols shared with the current pair) and gateway–vault pair.
     legacyEngines: legacyOf(c.key, c.d.engine).map((l) => ({
@@ -129,5 +152,5 @@ mkdirSync('deployments/server', { recursive: true });
 writeFileSync('deployments/server/indexer.json', JSON.stringify(indexer, null, 2) + '\n');
 writeFileSync('deployments/server/api.json', JSON.stringify(api, null, 2) + '\n');
 console.log(
-  `deployments/server/{indexer,api}.json: ${deployed.map((c) => c.key).join(', ') || 'no chain'}${XC.length ? `; cross-chain homes: ${XC.map((x) => x.home.chain).join(', ')}` : ''}`,
+  `deployments/server/{indexer,api}.json: ${deployed.map((c) => c.key).join(', ') || 'no chain'}${XC.length ? `; cross-chain homes: ${XC.map((x) => x.home.chain).join(', ')}` : ''}${SOL.length ? `; Solana collateral for ${SOL.map((s) => s.home.chain).join(', ')}` : ''}`,
 );

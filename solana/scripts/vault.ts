@@ -3,6 +3,7 @@
  *   npx tsx scripts/vault.ts addresses                 what HomeGatewayV3.setRemoteSvm needs, as bytes32
  *   npx tsx scripts/vault.ts init <gateway 0x..>       initialize (router, home chain, gateway)
  *   npx tsx scripts/vault.ts mint [symbol]             create a test xStock stand-in, allow it, mint 100 to the payer
+ *   npx tsx scripts/vault.ts give <mint> <wallet> [n]  mint n (default 10) of a stand-in to someone's Solana wallet
  *   npx tsx scripts/vault.ts lock <mint> <amount> <beneficiary 0x..>
  *   npx tsx scripts/vault.ts inbox
  *   npx tsx scripts/vault.ts settle <index>
@@ -182,6 +183,21 @@ if (cmd === 'addresses') {
     ixs.length > 3 ? [me, mint] : [me],
     `${symbol} stand-in ${mint.publicKey.toBase58()} (${hex(mint.publicKey)})`,
   );
+} else if (cmd === 'give') {
+  // Mint test tokens to someone else's wallet (the payer is the stand-in's mint authority): creates their token
+  // account when they have none.
+  const mint = new PublicKey(args[0]);
+  const to = new PublicKey(args[1]);
+  const amount = BigInt(Math.round(Number(args[2] ?? 10) * 10 ** DECIMALS));
+  const ata = getAssociatedTokenAddressSync(mint, to, true, TOKEN_2022_PROGRAM_ID);
+  await send(
+    [
+      createAssociatedTokenAccountIdempotentInstruction(me.publicKey, ata, to, mint, TOKEN_2022_PROGRAM_ID),
+      createMintToInstruction(mint, ata, me.publicKey, amount, [], TOKEN_2022_PROGRAM_ID),
+    ],
+    [me],
+    `gave ${args[2] ?? 10} to ${to.toBase58()}`,
+  );
 } else if (cmd === 'lock') {
   const mint = new PublicKey(args[0]);
   const amount = BigInt(Math.round(Number(args[1]) * 10 ** DECIMALS));
@@ -259,6 +275,6 @@ if (cmd === 'addresses') {
   );
 } else {
   console.log(
-    'commands: addresses | init <gateway> | mint [symbol] | lock <mint> <amount> <beneficiary> | inbox | settle <index>',
+    'commands: addresses | init <gateway> | mint [symbol] | give <mint> <wallet> [n] | lock <mint> <amount> <beneficiary> | inbox | settle <index>',
   );
 }

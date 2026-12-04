@@ -951,7 +951,12 @@ export function toChain(p: ProductParams, chain: NoteChain): ProductParams {
   const col = economicsOf(p).collateral;
   if (col.some((c) => !canPledgeNow(q, c.symbol))) {
     const kept = col.filter((c) => canPledgeNow(q, c.symbol));
-    q = { ...q, collateral: kept.length ? kept : DEFAULT_COLLATERAL };
+    // Nothing carries over: cash when the collateral's chain takes it, else the first asset it does take (Solana
+    // holds stock tokens only).
+    const first = COLLATERAL_SYMBOLS.find((c) => canPledgeNow(q, c));
+    const fallback =
+      canPledgeNow(q, 'USD') || !first ? DEFAULT_COLLATERAL : [{ symbol: first, haircutPct: DEFAULT_HAIRCUT[first] }];
+    q = { ...q, collateral: kept.length ? kept : fallback };
   }
   return q;
 }

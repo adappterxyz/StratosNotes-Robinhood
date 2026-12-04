@@ -91,13 +91,24 @@ export function useGatewayVersion(leg: Leg | null): number | null {
  * it leaves the note: withdrawing it pays the real token on the asset chain, nothing to redeem. Every pair of that
  * home shares its gateway, so one version read covers them.
  */
-export function useAutoReleased(homeKey?: string): (token: string | undefined) => { chain: string } | null {
+export function useAutoReleased(
+  homeKey?: string,
+): (token: string | undefined) => { chain: string; solana?: boolean } | null {
   const leg = useCrossChain(homeKey);
   const legs = useCrossChainLegs();
   const v = useGatewayVersion(leg);
+  const { config } = useChains();
   return (token) => {
-    if (!leg || v !== 2 || !token) return null;
+    if (!token) return null;
     const t = token.toLowerCase();
+    // Locked on Solana: its own gateway (HomeGatewayV3) always releases on the way out, to the Solana address the
+    // account named there.
+    const sol = config.chains
+      .filter((c) => !homeKey || c.key === homeKey)
+      .flatMap((c) => c.solana ?? [])
+      .find((s) => Object.values(s.tokens).some((x) => x.receipt.toLowerCase() === t));
+    if (sol) return { chain: 'Solana', solana: true };
+    if (!leg || v !== 2) return null;
     const hit = legs.find(
       (l) =>
         !l.version &&

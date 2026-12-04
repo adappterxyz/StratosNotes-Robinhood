@@ -15,7 +15,7 @@ import { entryFor, useAddress, useChains, useSigner } from '../lib/chains';
 import { errText, fmtMoney, fmtPct, isReceipt, lockedOn, nextEvent } from '../lib/format';
 import { useNotes, usePortfolio } from '../lib/live';
 import { useClaimable, useWalletBalances } from '../lib/balances';
-import { RedeemOnAssetChain } from '../components/CrossChainCollateral';
+import { RedeemOnAssetChain, SolanaReturns, SolanaWalletRow, useSolanaAll } from '../components/CrossChainCollateral';
 import { Asset, AssetStack } from '../components/AssetIcon';
 import { StatePill, currentState } from '../components/NoteState';
 import { Addr } from '../components/ui';
@@ -64,6 +64,7 @@ export default function Portfolio() {
   const readOnly = !!address && address !== connected;
   const nav = useNavigate();
   const { byKey } = useChains();
+  const solanaVaults = useSolanaAll();
   const signer = useSigner();
   const toast = useToast();
   const { positions, payouts, refresh } = usePortfolio(address ?? undefined);
@@ -664,6 +665,14 @@ export default function Portfolio() {
       {tab === 'collateral' && (
         <div className="stack">
           {!readOnly && <RedeemOnAssetChain />}
+          {!readOnly &&
+            solanaVaults.map((v) => (
+              <div key={`${v.homeKey}:${v.cfg.chain}`} className="xc-panel stack" data-solana-collateral>
+                <strong>Collateral on Solana</strong>
+                <SolanaWalletRow chain={v.cfg.chain} />
+                <SolanaReturns cfg={v.cfg} homeKey={v.homeKey} />
+              </div>
+            ))}
           {issued.some((n) => n.view.economics?.collateral.length) ? (
             <div className="card scroll-x p-0">
               <table className="t">

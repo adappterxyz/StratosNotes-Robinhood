@@ -5,13 +5,16 @@
 import type { OracleSource } from '@sn/core';
 import { AssetIcon } from './AssetIcon';
 
-const short = (ref: string) => ref.replace(/0x([0-9a-fA-F]{4})[0-9a-fA-F]{32}([0-9a-fA-F]{4})/, '0x$1…$2');
+const short = (ref: string) =>
+  ref
+    .replace(/0x([0-9a-fA-F]{4})[0-9a-fA-F]{32}([0-9a-fA-F]{4})/, '0x$1…$2')
+    .replace(/^([1-9A-HJ-NP-Za-km-z]{4})[1-9A-HJ-NP-Za-km-z]{24,36}([1-9A-HJ-NP-Za-km-z]{4})$/, '$1…$2');
 
 function Source({ s }: { s: OracleSource }) {
   const ref = short(s.ref);
   return (
     <li className={`osrc-src osrc-${s.role}`} data-oracle-provider={s.provider}>
-      <span className="pill plain">{s.role === 'check' ? 'check' : 'price'}</span>
+      <span className="pill plain">{s.role === 'price' ? 'price' : s.role}</span>
       <strong>{s.provider}</strong>
       {s.chain && <span>· {s.chain}</span>}
       {s.url ? (

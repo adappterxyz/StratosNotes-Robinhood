@@ -223,6 +223,7 @@ export function createEdgeApp(deps: EdgeAppDeps) {
         tokenFaucet: ch.tokenFaucet ?? null,
         tokens: ch.tokens,
         crossChain: ch.crossChain ?? null,
+        solana: ch.solana,
         legacyEngines: ch.legacyEngines.map((l) => ({
           engine: l.engine.toLowerCase(),
           lens: l.lens.toLowerCase(),

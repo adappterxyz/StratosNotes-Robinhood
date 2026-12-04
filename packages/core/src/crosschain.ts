@@ -487,6 +487,54 @@ export const releaseEventsAbi = [
   },
 ] as const;
 
+/**
+ * The same events on a HomeGatewayV3 (docs/SOLANA.md): the destination is 32 bytes (an EVM address left-padded, or a
+ * Solana address), so the event signatures differ from v2's. ReleaseParked: receipts left the engine to an account
+ * with no address registered on the receipt's (Solana) chain; `unpark` queues them once it has one.
+ */
+export const releaseEventsV3Abi = [
+  {
+    type: 'event',
+    name: 'ReleaseQueued',
+    anonymous: false,
+    inputs: [
+      { name: 'index', type: 'uint256', indexed: true },
+      { name: 'releaseId', type: 'bytes32', indexed: true },
+      { name: 'account', type: 'address', indexed: true },
+      { name: 'receipt', type: 'address', indexed: false },
+      { name: 'to', type: 'bytes32', indexed: false },
+      { name: 'added', type: 'uint256', indexed: false },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'ReleaseSent',
+    anonymous: false,
+    inputs: [
+      { name: 'index', type: 'uint256', indexed: true },
+      { name: 'releaseId', type: 'bytes32', indexed: true },
+      { name: 'to', type: 'bytes32', indexed: true },
+      { name: 'receipt', type: 'address', indexed: false },
+      { name: 'amount', type: 'uint256', indexed: false },
+      { name: 'messageId', type: 'bytes32', indexed: false },
+      { name: 'fee', type: 'uint256', indexed: false },
+      { name: 'fromPool', type: 'bool', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'ReleaseParked',
+    anonymous: false,
+    inputs: [
+      { name: 'receipt', type: 'address', indexed: true },
+      { name: 'account', type: 'address', indexed: true },
+      { name: 'added', type: 'uint256', indexed: false },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+] as const;
+
 // ---- Auto-release automation (the issuer bot): receipts never wait inside the engine ----------------------------
 
 /**

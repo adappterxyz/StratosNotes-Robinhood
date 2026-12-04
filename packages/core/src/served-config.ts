@@ -13,6 +13,7 @@ import {
   type CrossChainDeployment,
   type KeeperGateway,
 } from './crosschain';
+import { solanaKeeperGateways, solanaVaultWatches, type SolanaDeployment } from './solana-vault';
 import {
   CHAIN_CASH,
   CHAIN_TOKENS,
@@ -144,9 +145,21 @@ export function servedCrossChain(xs: readonly CrossChainDeployment[], key: strin
   };
 }
 
-/** The keeper's flush gateways: one per home chain with an auto-release (v2) gateway, read at 'latest'. */
-export const creGateways = (xs: readonly CrossChainDeployment[]): KeeperGateway[] =>
-  xs.flatMap((x) => keeperGateways(x, CRE_CHAIN_NAMES, { stateBlock: 'latest' }));
+/**
+ * The keeper's flush gateways, read at 'latest': one per home chain with an auto-release (v2) gateway, then the
+ * HomeGatewayV3 of each Solana record (a second gateway on its home chain; deployments/solana/<cluster>.json).
+ */
+export const creGateways = (
+  xs: readonly CrossChainDeployment[],
+  sols: readonly SolanaDeployment[] = [],
+): KeeperGateway[] => [
+  ...xs.flatMap((x) => keeperGateways(x, CRE_CHAIN_NAMES, { stateBlock: 'latest' })),
+  ...solanaKeeperGateways(sols, CRE_CHAIN_NAMES, { stateBlock: 'latest' }),
+];
+
+/** The keeper's Solana vault checks: one per receipt backed by a token locked on Solana. */
+export const creSolanaVaults = (sols: readonly SolanaDeployment[]) =>
+  solanaVaultWatches(sols, CRE_CHAIN_NAMES, { stateBlock: 'latest' });
 
 /** The keeper's vault checks: one per receipt of every pair (public testnet RPCs: 'latest'). */
 export const creVaults = (xs: readonly CrossChainDeployment[]) =>

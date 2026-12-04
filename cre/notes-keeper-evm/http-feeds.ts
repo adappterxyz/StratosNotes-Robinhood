@@ -41,6 +41,13 @@ import {
 } from '../../packages/core/src/atlas-signed';
 import { CMC_API, CMC_KEY_HEADER, cmcHistoryPath, decodeCmcHistory } from '../../packages/core/src/cmc';
 import type { FeedRef, PricePoint } from '../../packages/core/src/keeper';
+import {
+  decodeSolanaVault,
+  solanaAccountsBody,
+  solanaVaultAccounts,
+  type SolanaVaultRead,
+  type SolanaVaultWatch,
+} from '../../packages/core/src/solana-vault';
 import { isRhMultiplierRef, rhTokenOfFeed } from '../../packages/core/src/products/robinhood-tokens';
 import {
   decodeSolanaMints,
@@ -123,6 +130,41 @@ export const solanaMints = (s: HTTPSendRequester, req: { rpc: string; mints: str
   }
   return JSON.stringify(tokens);
 };
+
+/** Runs on every node: the vault's per-mint account and its token account for each watch, at finalized commitment. */
+export const solanaVault = (s: HTTPSendRequester, req: { rpc: string; watches: SolanaVaultWatch[] }): string => {
+  let reads: SolanaVaultRead[];
+  try {
+    reads = decodeSolanaVault(post(s, req.rpc, solanaAccountsBody(solanaVaultAccounts(req.watches))), req.watches);
+  } catch {
+    reads = req.watches.map(() => ({ error: 'Solana RPC: request failed' }));
+  }
+  return JSON.stringify(reads);
+};
+
+/** What the vault on `chain` holds for `watches` (one HTTP call). A failed request fails every watch, not the run. */
+export function solanaVaultReads(
+  runtime: Runtime<{ solanaRpcs?: SolanaRpcs }>,
+  chain: string,
+  watches: SolanaVaultWatch[],
+): SolanaVaultRead[] {
+  const rpc = runtime.config.solanaRpcs?.[chain]?.rpc ?? SOLANA_RPC[chain];
+  if (!rpc) return watches.map(() => ({ error: `Solana RPC: no endpoint for ${chain}` }));
+  try {
+    return JSON.parse(
+      new HTTPClient()
+        .sendRequest(
+          runtime,
+          solanaVault,
+          consensusIdenticalAggregation<string>(),
+        )({ rpc, watches })
+        .result(),
+    ) as SolanaVaultRead[];
+  } catch (e) {
+    const error = `Solana RPC: no consensus (${(e as Error).message})`;
+    return watches.map(() => ({ error }));
+  }
+}
 
 /**
  * Read the mint behind every Solana multiplier reference in `wanted` (an xStock's scaled UI amount), by

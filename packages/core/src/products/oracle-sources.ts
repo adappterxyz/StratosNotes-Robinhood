@@ -8,12 +8,14 @@ import { BASE_MAINNET_FEED_CHAIN } from './base-stocks';
 import { BSC_MAINNET_FEED_CHAIN, isAtlasFeed, parseFeedRef } from '../feed-rpc';
 import { SECOND_SOURCE_TOLERANCE_BPS, SECOND_SOURCE_TOLERANCE_CLOSED_BPS } from '../cmc';
 import { RH_TOKEN_CHAIN } from './robinhood-tokens';
-import { catalogueFeed, collateralFeed, FEED_CHAIN_LABELS, type CollateralSymbol } from './params';
+import { ASSET_CHAIN_LABELS, catalogueFeed, collateralFeed, FEED_CHAIN_LABELS, type CollateralSymbol } from './params';
+import { isXStockSymbol, SOLANA_DEVNET, SOLANA_EXPLORER, XSTOCKS } from './solana-stocks';
 
 export interface OracleSource {
-  /** 'price': sets the value; 'check': must agree with it before it is used. */
-  role: 'price' | 'check';
-  provider: 'Chainlink' | 'Atlas' | 'CoinMarketCap';
+  /** 'price': sets the value; 'check': must agree with it before it is used; 'multiplier': shares per token, which
+   * the price is multiplied by (a stock token on Solana, read from the token itself). */
+  role: 'price' | 'check' | 'multiplier';
+  provider: 'Chainlink' | 'Atlas' | 'CoinMarketCap' | 'Solana';
   /** Chain the price is read on ("Ethereum", "BNB Chain"); empty for an off-chain source. */
   chain: string;
   /** Feed contract (or CoinMarketCap id), for display. */
@@ -84,13 +86,39 @@ export const oracleSourcesOfSymbol = (symbol: string): OracleSource[] => {
 /** The sources a collateral key is valued with; empty for USD (cash, taken at face value). */
 export const oracleSourcesOfCollateral = (c: CollateralSymbol): OracleSource[] => {
   const f = collateralFeed(c);
-  return f ? oracleSourcesOfFeed(f) : [];
+  if (!f) return [];
+  if (!isXStockSymbol(c)) return oracleSourcesOfFeed(f);
+  // A stock token on Solana: the share's price from Chainlink (Robinhood's token over its own multiplier), times the
+  // Solana token's multiplier, read from its mint.
+  const x = XSTOCKS[c];
+  return [
+    ...oracleSourcesOfFeed(f).map((s) => ({
+      ...s,
+      detail: `the ${x.ticker} share price: Robinhood's stock token ÷ its multiplier`,
+    })),
+    {
+      role: 'multiplier',
+      provider: 'Solana',
+      chain: ASSET_CHAIN_LABELS[SOLANA_DEVNET],
+      ref: x.mint,
+      url: SOLANA_EXPLORER('address', x.mint),
+      detail: `shares per ${c}, read from the token itself; a change the issuer announces pauses pricing until it takes effect`,
+    },
+  ];
 };
 
 /** Short form for chips and tooltips: "Chainlink · Ethereum", "Atlas · BNB Chain + CoinMarketCap check". */
 export const oracleSourcesShort = (s: OracleSource[]): string =>
   s.length
     ? s
-        .map((x) => (x.role === 'check' ? `${x.provider} check` : x.chain ? `${x.provider} · ${x.chain}` : x.provider))
+        .map((x) =>
+          x.role === 'check'
+            ? `${x.provider} check`
+            : x.role === 'multiplier'
+              ? `multiplier on ${x.chain}`
+              : x.chain
+                ? `${x.provider} · ${x.chain}`
+                : x.provider,
+        )
         .join(' + ')
     : 'face value (no oracle)';

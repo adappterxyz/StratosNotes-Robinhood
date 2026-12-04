@@ -75,6 +75,50 @@ describe('cross-chain pairs, both directions', () => {
     expect(heldOnChoices(config, 'local')).toEqual([{ key: 'note', label: 'local', live: true }]);
   });
 
+  it('offers Solana for a Base note once the config serves its vault and receipt', () => {
+    const sol = {
+      chain: 'solana-devnet',
+      rpc: 'https://api.devnet.solana.com',
+      selector: '16423721717087811551',
+      router: 'Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C',
+      program: '7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY',
+      state: 'C9KBWzvzwacqH2EhNxkdUUheEAiC9nWvqXVZLn7h2MQ2',
+      inbox: 'Aiek9yYPcsHBtXgoBu9uxYCAK93xdhPwY3Q3kxWrzP3d',
+      vault: '6EBWwmSUM8VzroKwgY13v7eH43hAKvsYNCyo1vuSJ5WC',
+      sender: 'FFBEob3qfC84qx6Eh31HnfAHcHSPJbNNUnXYfoieH36r',
+      gateway: '0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d',
+      homeSelector: '10344971235874465080',
+      tokens: {
+        TSLAx: {
+          mint: '4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V',
+          decimals: 8,
+          tokenConfig: '74f3jy8w8Wrvc1uB2zuFWucQQWzi4pDfvx6j8W2eLHLc',
+          vaultToken: 'AAvW2575XpgWdNd8uistiQsnGFaXkt3vJPiRY6ksmw7J',
+          receipt: '0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43',
+          receiptSymbol: 'TSLAx.sol',
+        },
+      },
+    };
+    const withSol = (tokens: Record<string, string>) => ({
+      ...config,
+      chains: config.chains.map((c) =>
+        c.key === BASE ? { ...c, solana: [sol], tokens: { ...c.tokens, ...tokens } as typeof c.tokens } : c,
+      ),
+    });
+    const solana = (cfg: typeof config, key: string) => heldOnChoices(cfg, key).find((h) => h.key === 'solana-devnet');
+    expect(solana(config, BASE)).toBeUndefined();
+    expect(solana(withSol({ 'TSLAx.sol': sol.tokens.TSLAx.receipt }), BASE)).toEqual({
+      key: 'solana-devnet',
+      label: 'Solana devnet',
+      live: true,
+    });
+    // The vault is served but the receipt is not among the chain's tokens: shown, not selectable.
+    expect(solana(withSol({}), BASE)?.live).toBe(false);
+    expect(solana(withSol({ 'TSLAx.sol': sol.tokens.TSLAx.receipt }), RH)).toBeUndefined();
+    expect(lockedOn('TSLAx.sol')).toBe('Solana');
+    expect(lockedAssetWhere('TSLAx.sol')).toBe('TSLAx on Solana');
+  });
+
   it('labels receipts by where the token is locked', () => {
     expect(lockedOn('TSLA.rh')).toBe('Robinhood Chain');
     expect(lockedOn('USDC.base')).toBe('Base');

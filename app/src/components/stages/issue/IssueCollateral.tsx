@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { chainName, type ByKey } from '../../../lib/engines';
 import { fmtMoney, lockedAsset, lockedAssetWhere } from '../../../lib/format';
-import { LockOnAssetChain } from '../../CrossChainCollateral';
+import { isSolanaKey, LockOnAssetChain, LockOnSolana } from '../../CrossChainCollateral';
 
 /** Step 3 of the issue panel: the collateral ratio, haircuts and what the issuer pledges. */
 export function IssueCollateral({
@@ -111,17 +111,25 @@ export function IssueCollateral({
           );
         })}
       </div>
-      {remote && (
-        <LockOnAssetChain
-          homeKey={chain?.cfg.key}
-          assetKey={assetKey}
-          needed={collateralSyms.map((c) => ({ receipt: tokOf(c), amount: Number(pledgeOf(c)) || 0 }))}
-        />
-      )}
       {remote &&
-        !(
-          chain?.cfg.crossChain?.role === 'home' && chain.cfg.crossChain.remotes?.some((r) => r.chain === assetKey)
-        ) && (
+        (isSolanaKey(assetKey) ? (
+          <LockOnSolana
+            homeKey={chain?.cfg.key}
+            assetKey={assetKey}
+            needed={collateralSyms.map((c) => ({ receipt: tokOf(c), amount: Number(pledgeOf(c)) || 0 }))}
+          />
+        ) : (
+          <LockOnAssetChain
+            homeKey={chain?.cfg.key}
+            assetKey={assetKey}
+            needed={collateralSyms.map((c) => ({ receipt: tokOf(c), amount: Number(pledgeOf(c)) || 0 }))}
+          />
+        ))}
+      {remote &&
+        !(isSolanaKey(assetKey)
+          ? chain?.cfg.solana?.some((s) => s.chain === assetKey)
+          : chain?.cfg.crossChain?.role === 'home' &&
+            chain.cfg.crossChain.remotes?.some((r) => r.chain === assetKey)) && (
           <p className="xs err">
             Collateral locked on {assetKey ? chainName(null, assetKey, true) : 'another chain'} needs a cross-chain
             gateway on {chain?.cfg.name ?? "the note's chain"} wired to a vault there, which this deployment does not

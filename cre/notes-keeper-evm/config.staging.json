@@ -57,6 +57,14 @@
       "baseGas": "250000",
       "gasPerItem": "300000",
       "stateBlock": "latest"
+    },
+    {
+      "chainSelectorName": "ethereum-testnet-sepolia-base-1",
+      "gateway": "0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d",
+      "maxItems": 10,
+      "baseGas": "250000",
+      "gasPerItem": "300000",
+      "stateBlock": "latest"
     }
   ],
   "vaults": [
@@ -454,6 +462,19 @@
       "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
       "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
       "label": "METAB.bnb",
+      "stateBlock": "latest"
+    }
+  ],
+  "solanaVaults": [
+    {
+      "homeChain": "ethereum-testnet-sepolia-base-1",
+      "receipt": "0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43",
+      "chain": "solana-devnet",
+      "program": "7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY",
+      "mint": "4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V",
+      "tokenConfig": "74f3jy8w8Wrvc1uB2zuFWucQQWzi4pDfvx6j8W2eLHLc",
+      "vaultToken": "AAvW2575XpgWdNd8uistiQsnGFaXkt3vJPiRY6ksmw7J",
+      "label": "TSLAx.sol",
       "stateBlock": "latest"
     }
   ],

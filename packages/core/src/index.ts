@@ -29,3 +29,4 @@ export * from './ai/pipeline';
 export * from './ai/runner';
 export * from './notify';
 export * from './crosschain';
+export * from './solana-vault';

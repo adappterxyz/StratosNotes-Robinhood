@@ -11,7 +11,8 @@
  * There is no production target: CRE cannot write to Robinhood Chain mainnet yet (services/keeper-fallback).
  * Staging gets `gateways` (one flush gateway per home chain, HomeGateway v2) and `vaults` (one backing check per
  * receipt, both directions) from every valid deployments/crosschain/*.json (and a legacy crosschain-testnet.json)
- * whose home chain is deployed; with none, both are left out. The pure parts: packages/core/src/served-config.ts.
+ * whose home chain is deployed; with none, both are left out. Each valid deployments/solana/<cluster>.json adds its
+ * HomeGatewayV3 to `gateways` and its receipts to `solanaVaults`. The pure parts: packages/core/src/served-config.ts.
  *
  * A deployment file without an engine (the placeholder before a fresh deploy) is left out of staging; a local fork
  * without one gets the zero address, which the workflow refuses (fails closed).
@@ -19,7 +20,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { keeperGateways, type CrossChainDeployment } from '../packages/core/src/crosschain';
 import { HTTP_FEED_CHAINS } from '../packages/core/src/feed-rpc';
-import { creGateways, creNameOf, creVaults, pickCrossChain } from '../packages/core/src/served-config';
+import { creGateways, creNameOf, creSolanaVaults, creVaults, pickCrossChain } from '../packages/core/src/served-config';
+import { pickSolana, type SolanaDeployment } from '../packages/core/src/solana-vault';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const TARGETS: Record<string, Array<{ file: string; chainSelectorName: string }>> = {
@@ -68,10 +70,26 @@ function crossChainOf(t: string): CrossChainDeployment[] {
   return xs.filter((x) => !!engineOf(`deployments/${x.home.chain}.json`));
 }
 const XC = crossChain();
+/** Solana collateral records (deployments/solana/<cluster>.json) whose home engine is the one this config drives. */
+function solanaOf(t: string): SolanaDeployment[] {
+  const dir = 'deployments/solana';
+  if (t !== 'staging' || !existsSync(dir)) return [];
+  const { sols, warnings } = pickSolana(
+    readdirSync(dir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((f) => ({ file: `${dir}/${f}`, data: JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as SolanaDeployment })),
+  );
+  for (const w of warnings) console.warn(w);
+  return sols.filter(
+    (s) => engineOf(`deployments/${s.home.chain}.json`)?.engine.toLowerCase() === s.home.engine.toLowerCase(),
+  );
+}
+const SOL = solanaOf(target);
 /** Auto-release gateways the keeper flushes: staging from the cross-chain pairs (v2 only); a local fork only when
  * GATEWAY names one (on the Robinhood Chain fork). */
 function gateways() {
-  if (target === 'staging') return creGateways(XC);
+  if (target === 'staging') return creGateways(XC, SOL);
   if (target === 'local-fork' && process.env.GATEWAY) {
     return keeperGateways(
       { home: { chain: 'robinhood-testnet', gateway: process.env.GATEWAY, version: 2 } },
@@ -87,6 +105,7 @@ const flushGateways =
     ? creGateways(crossChainOf('staging')).filter((g) => g.chainSelectorName === creNameOf('bnb-testnet'))
     : gateways();
 const vaults = creVaults(XC);
+const solanaVaults = creSolanaVaults(SOL);
 /** Earlier engines whose notes are still running (deployments/archive/<v>/<chain>.json): the keeper keeps
  * driving them to maturity after a redeploy. Staging only, and only when LEGACY=v<N>,... names them (none today). */
 const legacyEngines = (ch: { file: string; chainSelectorName: string }) =>
@@ -127,6 +146,9 @@ const config = {
   // Cross-chain collateral (docs/CROSS-CHAIN.md): check that each vault still backs the receipts outstanding on its
   // home chain, both directions (a rotating few per run, within the read budget).
   ...(vaults.length ? { vaults } : {}),
+  // Collateral locked on Solana (docs/SOLANA.md): the vault's accounts are read over Solana JSON-RPC and compared
+  // with the receipts outstanding at home, every few minutes.
+  ...(solanaVaults.length ? { solanaVaults } : {}),
   // Feeds are read at a finalized block (Ethereum ~13 min behind the head).
   finalityAllowanceSec: 1800,
   // Feed chains CRE has no EVM read capability for (Robinhood Chain mainnet: the equity feeds) are read over the
@@ -144,5 +166,5 @@ const config = {
 const out = `cre/notes-keeper-evm/config.${live ? target : 'local-fork'}.json`;
 writeFileSync(out, JSON.stringify(config, null, 2) + '\n');
 console.log(
-  `${out}: ${config.chains.map((c) => `${c.chainSelectorName} engine ${c.engine}`).join(', ') || 'no chain'}${flushGateways.map((g) => `; flush gateway ${g.gateway} on ${g.chainSelectorName}`).join('')}${vaults.length ? `; ${vaults.length} vault check(s)` : ''}`,
+  `${out}: ${config.chains.map((c) => `${c.chainSelectorName} engine ${c.engine}`).join(', ') || 'no chain'}${flushGateways.map((g) => `; flush gateway ${g.gateway} on ${g.chainSelectorName}`).join('')}${vaults.length ? `; ${vaults.length} vault check(s)` : ''}${solanaVaults.length ? `; ${solanaVaults.length} Solana vault check(s)` : ''}`,
 );

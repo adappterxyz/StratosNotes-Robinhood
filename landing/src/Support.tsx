@@ -112,10 +112,15 @@ function pricedBy(t: ChainToken): string {
   if (t.valuedAs === 'USD') return 'Counted at $1, no oracle';
   const src = t.valuedAs ? oracleSourcesOfCollateral(t.valuedAs as CollateralSymbol) : [];
   if (!src.length) return 'No price feed';
-  const [price, ...checks] = src;
+  const price = src[0];
   return (
     `${price.provider} ${t.valuedAs}/USD on ${price.chain}` +
-    checks.map((c) => `, checked against ${c.provider}`).join('')
+    src
+      .slice(1)
+      .map((c) =>
+        c.role === 'multiplier' ? `, times the token's multiplier on ${c.chain}` : `, checked against ${c.provider}`,
+      )
+      .join('')
   );
 }
 
@@ -400,21 +405,35 @@ export default function Support() {
                   <tr>
                     <th scope="row">Pledging Solana tokens in the app</th>
                     <td>
-                      <span className="tag">Not built</span>
+                      <span className="tag ok">On testnet</span>
                     </td>
                     <td>
-                      The issue wizard does not offer Solana collateral yet: locking needs a Solana wallet in the app.
+                      For a note on Base Sepolia, the issue wizard offers Solana devnet as where the collateral sits.
+                      You lock the tokens with a Solana wallet (Phantom, Solflare or Backpack) and name the Solana
+                      address they come back to. A whole note has been run on a copy of Base Sepolia, not yet on the
+                      live testnet.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Keeper checks</th>
+                    <td>
+                      <span className="tag ok">On testnet</span>
+                    </td>
+                    <td>
+                      The keeper sends released collateral back to Solana, and every five minutes checks that the vault
+                      holds what the receipts on Base claim. A bot pays out what arrives on Solana within a couple of
+                      minutes; anyone can do the same from the app.
                     </td>
                   </tr>
                   <tr>
                     <th scope="row">Pricing xStocks</th>
                     <td>
-                      <span className="tag">Built, not live</span>
+                      <span className="tag ok">On testnet</span>
                     </td>
                     <td>
                       The keeper values an xStock as Chainlink's share price times the token's multiplier, which it
-                      reads from the token on Solana. Run end to end on a copy of Base Sepolia. A second price source
-                      that must agree is not built yet, and Chainlink prices xStocks directly only through Data Streams.
+                      reads from the token on Solana. A second price source that must agree is not built yet, and
+                      Chainlink prices xStocks directly only through Data Streams.
                     </td>
                   </tr>
                   <tr>

@@ -5,6 +5,7 @@ import {
   collateralChoices,
   COLLATERAL_SYMBOLS,
   DEFAULT_HAIRCUT,
+  isSolanaChain,
   joinList,
   MAX_COLLATERAL,
   MAX_GRACE_DAYS,
@@ -126,7 +127,7 @@ export function CollateralStep({
         </div>
         <span className="hint">
           {remote
-            ? `${lockable ? `${lockable} ` : ''}stay locked in the vault on ${chainLabel(collateralOn)}; Chainlink CCIP tells the note (about 15–25 minutes per message), and the note sends them back there when it lets them go. Nothing is bridged. The collateral recovers up to its value in a default, and the tokens' own issuers can freeze them.`
+            ? `${lockable ? `${lockable} ` : ''}${lockable && !lockable.includes(',') ? 'stays' : 'stay'} locked in the vault on ${chainLabel(collateralOn)}; Chainlink CCIP tells the note (about ${isSolanaChain(collateralOn) ? '30' : '15–25'} minutes per message), and the note sends them back there when it lets them go${isSolanaChain(collateralOn) ? ', to the Solana address you name' : ''}. Nothing is bridged. The collateral recovers up to its value in a default, and the tokens' own issuers can freeze them.`
             : `${joinList(
                 collateralChoices({ chain: noteChain })
                   .map((c) => c.token)

@@ -77,7 +77,7 @@ RPC="$RPC" CHAIN=base-sepolia DEPLOY_DIR="$WORK" NOTE=equity COLLATERAL=TSLAx PL
 NOTE_JSON="$(ls -t "$WORK"/notes/base-sepolia-*.json | head -1)"
 PID="$(j "$NOTE_JSON" pid)"
 
-RPC="$RPC" CHAIN_ID=84532 ENGINE="$ENGINE" LENS="$LENS" FROM_BLOCK="$HEAD" GATEWAY="$GATEWAY" GATEWAY_FROM_BLOCK="$HEAD" \
+RPC="$RPC" CHAIN_ID=84532 ENGINE="$ENGINE" LENS="$LENS" FROM_BLOCK="$HEAD" GATEWAY_FROM_BLOCK="$HEAD" \
   ISSUER_KEY_FILE="$ROOT/.keys/deployer.json" PIDS="$PID" INTERVAL=4 npx tsx scripts/issuer-bot.ts >> "$WORK/issuer-bot.log" 2>&1 &
 echo $! > "$WORK/issuer-bot.pid"
 

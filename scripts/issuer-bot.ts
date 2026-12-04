@@ -41,9 +41,12 @@
  * for releases that have waited more than FLUSH_AFTER seconds (default 180; the queued time is the block time of
  * the release's first ReleaseQueued event) when the fee pool can pay (FLUSH=0: never; FLUSH_MAX: releases per
  * transaction, default 10). Flushing is permissionless: any funded key will do.
- * The gateway is GATEWAY, or else home.gateway of CROSSCHAIN_CONFIG (default: the deployments/crosschain/*.json whose
- * home is this chain, then the legacy deployments/crosschain-testnet.json) when its home chain id and engine are this
- * bot's (GATEWAY= empty: none). Its events are read from
+ * The gateway is GATEWAY (several: separated by commas), or else home.gateway of CROSSCHAIN_CONFIG (default: the
+ * deployments/crosschain/*.json whose home is this chain, then the legacy deployments/crosschain-testnet.json) when
+ * its home chain id and engine are this bot's (GATEWAY= empty: none), plus the HomeGatewayV3 of every
+ * deployments/solana/<cluster>.json for this engine (collateral locked on Solana, docs/SOLANA.md: a release goes to
+ * the Solana address the account registered with setReleaseAddress, and is parked at the gateway until it has
+ * one). Each gateway's events are read from
  * GATEWAY_FROM_BLOCK (default: the config's gatewayBlock, else FROM_BLOCK), LOG_CHUNK blocks per query (50000).
  *
  *   RPC=https://rpc.testnet.chain.robinhood.com CHAIN_ID=46630 ENGINE=0x... LENS=0x... ISSUER_KEY_FILE=path [FROM_BLOCK=n] [GATEWAY=0x...] \
@@ -85,6 +88,7 @@ import {
   planReceiptWithdrawals,
   receiptPushGas,
   releaseEventsAbi,
+  releaseEventsV3Abi,
   releaseQueueAbi,
   releaseQueueReading,
   toBase,
@@ -141,23 +145,42 @@ const only = process.env.PIDS ? new Set(process.env.PIDS.split(',').map((s) => s
 const mintAbi = parseAbi(['function mint(address to, uint256 amount)']);
 const log = (s: string) => console.log(`[issuer-bot] ${s}`);
 const flushAbi = parseAbi(['function flush(uint256 maxItems) returns (uint256 sent)']);
-/** The HomeGateway (v2) and the block its events start at: GATEWAY, else the cross-chain config's for this engine. */
-function gatewayOf(): { gateway?: Address; fromBlock: bigint } {
+/** A gateway whose receipts this bot releases and whose queue it flushes late, with its release bookkeeping. */
+interface Gw {
+  address: Address;
+  /** 2: HomeGateway; 3: HomeGatewayV3 (32-byte destinations, different event signatures). */
+  version: number;
+  fromBlock: bigint;
+  /** Next block to scan for release events. */
+  scanFrom: bigint;
+  releaseBlock: Map<bigint, bigint>;
+  queuedAt: Map<bigint, number>;
+  releaseSent: Set<bigint>;
+  noEventLogged: bigint;
+}
+/**
+ * The auto-release gateways of this engine and the block each one's events start at: GATEWAY (one address, or
+ * several separated by commas), else the cross-chain config's HomeGateway (v2) and the HomeGatewayV3 of every
+ * deployments/solana/<cluster>.json whose home is this engine.
+ */
+function gatewaysOf(): Array<{ address: Address; fromBlock: bigint }> {
   const from = BigInt(env('FROM_BLOCK', '0'));
   const explicit = process.env.GATEWAY;
   if (explicit !== undefined) {
-    const gateway = /^0x[0-9a-fA-F]{40}$/.test(explicit) ? (explicit as Address) : undefined;
-    return { gateway, fromBlock: BigInt(process.env.GATEWAY_FROM_BLOCK ?? from) };
+    return explicit
+      .split(',')
+      .map((a) => a.trim())
+      .filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a))
+      .map((a) => ({ address: a as Address, fromBlock: BigInt(process.env.GATEWAY_FROM_BLOCK ?? from) }));
   }
-  // CROSSCHAIN_CONFIG, else every per-home record (deployments/crosschain/<home>.json), then the legacy single file.
-  const dir = 'deployments/crosschain';
-  const files = process.env.CROSSCHAIN_CONFIG
+  // CROSSCHAIN_CONFIG, else every per-home record (deployments/crosschain/<home>.json), then the legacy single file;
+  // then the Solana records. The first EVM record for this engine wins; every Solana record for it is added.
+  const list = (dir: string) =>
+    (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.json')).map((f) => `${dir}/${f}`);
+  const evm = process.env.CROSSCHAIN_CONFIG
     ? [process.env.CROSSCHAIN_CONFIG]
-    : [
-        ...(existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith('.json')).map((f) => `${dir}/${f}`),
-        'deployments/crosschain-testnet.json',
-      ];
-  for (const f of files) {
+    : [...list('deployments/crosschain'), 'deployments/crosschain-testnet.json'];
+  const read = (f: string, minVersion: number) => {
     try {
       const x = JSON.parse(readFileSync(f, 'utf8')) as {
         home?: { chainId?: number; engine?: string; gateway?: string; gatewayBlock?: number; version?: number };
@@ -166,42 +189,62 @@ function gatewayOf(): { gateway?: Address; fromBlock: bigint } {
       if (
         h?.gateway &&
         h.chainId === chainId &&
-        (h.version ?? 1) >= 2 &&
+        (h.version ?? 1) >= minVersion &&
         h.engine?.toLowerCase() === engine.toLowerCase()
       )
         return {
-          gateway: h.gateway as Address,
+          address: h.gateway as Address,
           fromBlock: BigInt(process.env.GATEWAY_FROM_BLOCK ?? h.gatewayBlock ?? from),
         };
     } catch {
       /* no such file: no gateway from it */
     }
+    return null;
+  };
+  const out: Array<{ address: Address; fromBlock: bigint }> = [];
+  for (const f of evm) {
+    const g = read(f, 2);
+    if (g) {
+      out.push(g);
+      break;
+    }
   }
-  return { fromBlock: from };
+  if (!process.env.CROSSCHAIN_CONFIG)
+    for (const f of list('deployments/solana')) {
+      const g = read(f, 3);
+      if (g && !out.some((o) => o.address.toLowerCase() === g.address.toLowerCase())) out.push(g);
+    }
+  return out;
 }
-const gw = gatewayOf();
-let gateway = gw.gateway;
-/** Receipts leave the engine automatically (withdraw the issuer's, push holders'): on unless RECEIPTS=0. */
-let autoRelease = !!gateway && process.env.RECEIPTS !== '0';
 const flushAfter = Number(process.env.FLUSH_AFTER ?? 180);
 const receiptBatch = Number(process.env.RECEIPT_BATCH ?? 25);
 const logChunk = BigInt(process.env.LOG_CHUNK ?? 50_000);
-if (gateway) {
+const gateways: Gw[] = [];
+for (const g of gatewaysOf()) {
   const version = await client
-    .readContract({ address: gateway, abi: gatewayRegistryAbi, functionName: 'VERSION' })
+    .readContract({ address: g.address, abi: gatewayRegistryAbi, functionName: 'VERSION' })
     .catch(() => 0n);
   if (version < 2n) {
     console.log(
-      `[issuer-bot] gateway ${gateway} is not an auto-release (v2) gateway (VERSION ${version}): no flush, no receipt release`,
+      `[issuer-bot] gateway ${g.address} is not an auto-release (v2) gateway (VERSION ${version}): no flush, no receipt release`,
     );
-    gateway = undefined;
-    autoRelease = false;
-  } else {
-    console.log(
-      `[issuer-bot] gateway ${gateway} (v${version}): receipts ${autoRelease ? 'withdrawn / pushed automatically' : 'not moved (RECEIPTS=0)'}; fallback flush ${process.env.FLUSH === '0' ? 'off' : `after ${flushAfter} s`}`,
-    );
+    continue;
   }
+  gateways.push({
+    ...g,
+    version: Number(version),
+    scanFrom: g.fromBlock,
+    releaseBlock: new Map(),
+    queuedAt: new Map(),
+    releaseSent: new Set(),
+    noEventLogged: -1n,
+  });
+  console.log(
+    `[issuer-bot] gateway ${g.address} (v${version}): receipts ${process.env.RECEIPTS !== '0' ? 'withdrawn / pushed automatically' : 'not moved (RECEIPTS=0)'}; fallback flush ${process.env.FLUSH === '0' ? 'off' : `after ${flushAfter} s`}`,
+  );
 }
+/** Receipts leave the engine automatically (withdraw the issuer's, push holders'): on unless RECEIPTS=0. */
+const autoRelease = gateways.length > 0 && process.env.RECEIPTS !== '0';
 const policy = pushPolicyFromEnv(process.env);
 const pushOnly = process.env.PUSH_ONLY === '1';
 const pushBatch = policy.batch;
@@ -377,31 +420,42 @@ const ceil6 = (x: number) => Math.ceil(x * 1e6 - 1e-6) / 1e6;
 // ---- Cross-chain collateral: receipts leave the engine; CRE flushes, this bot only as a late fallback ----------
 
 const receiptTokens = new Map<string, boolean>();
-/** Whether `token` is a receipt of the gateway (cached: the registry only grows, and a token never changes). */
+/** Whether `token` is a receipt of one of the gateways (cached: a registry only grows, a token never changes). */
 async function isReceipt(token: string): Promise<boolean> {
-  if (!gateway || BigInt(token) === 0n) return false;
+  if (!gateways.length || BigInt(token) === 0n) return false;
   const k = token.toLowerCase();
   let yes = receiptTokens.get(k);
   if (yes === undefined) {
-    yes = isReceiptInfo(
-      await client.readContract({
-        address: gateway,
-        abi: gatewayRegistryAbi,
-        functionName: 'receiptInfo',
-        args: [token as Address],
-      }),
-    );
+    yes = false;
+    for (const g of gateways) {
+      yes = isReceiptInfo(
+        await client.readContract({
+          address: g.address,
+          abi: gatewayRegistryAbi,
+          functionName: 'receiptInfo',
+          args: [token as Address],
+        }),
+      );
+      if (yes) break;
+    }
     receiptTokens.set(k, yes);
   }
   return yes;
 }
 
-/** The releases a transaction queued at the gateway, for the log. */
+/** The releases a transaction queued (or, with no address registered for Solana, parked) at a gateway, for the log. */
 function queuedIn(r: TransactionReceipt): string {
-  const q = parseEventLogs({ abi: releaseEventsAbi, logs: r.logs, eventName: 'ReleaseQueued' }).filter(
-    (l) => l.address.toLowerCase() === gateway?.toLowerCase(),
-  );
-  return q.length ? q.map((l) => `#${l.args.index} ${l.args.added} to ${l.args.to}`).join(', ') : 'none';
+  const ours = (l: { address: string }) => gateways.some((g) => g.address.toLowerCase() === l.address.toLowerCase());
+  const q = [
+    ...parseEventLogs({ abi: releaseEventsAbi, logs: r.logs, eventName: 'ReleaseQueued' }),
+    ...parseEventLogs({ abi: releaseEventsV3Abi, logs: r.logs, eventName: 'ReleaseQueued' }),
+  ].filter(ours);
+  const parked = parseEventLogs({ abi: releaseEventsV3Abi, logs: r.logs, eventName: 'ReleaseParked' }).filter(
+    ours,
+  ).length;
+  const out = q.map((l) => `#${l.args.index} ${l.args.added} to ${l.args.to}`);
+  if (parked) out.push(`${parked} parked until a Solana address is registered`);
+  return out.length ? out.join(', ') : 'none';
 }
 
 /** Notes whose receipts are all off the issuer's ledger after the note ended: nothing more can come. */
@@ -530,36 +584,33 @@ async function pushReceiptRounds(pids: Set<string>) {
   }
 }
 
-/** Release queue bookkeeping from the gateway's events: when each release was first queued, and which were sent. */
-const releaseBlock = new Map<bigint, bigint>();
-const queuedAt = new Map<bigint, number>();
-const releaseSent = new Set<bigint>();
+/** Release queue bookkeeping from each gateway's events: when a release was first queued, and which were sent. */
 const blockTime = new Map<bigint, number>();
-let gatewayFrom = gw.fromBlock;
-let noEventLogged = -1n;
 
-async function scanGateway(head: bigint) {
-  while (gateway && gatewayFrom <= head) {
-    const to = gatewayFrom + logChunk - 1n < head ? gatewayFrom + logChunk - 1n : head;
+async function scanGateway(g: Gw, head: bigint) {
+  while (g.scanFrom <= head) {
+    const to = g.scanFrom + logChunk - 1n < head ? g.scanFrom + logChunk - 1n : head;
+    // The index is the first topic on both gateway versions; only the destination's type differs.
+    const abi = (g.version >= 3 ? releaseEventsV3Abi : releaseEventsAbi) as typeof releaseEventsAbi;
     const [queued, sent] = await Promise.all([
       client.getContractEvents({
-        address: gateway,
-        abi: releaseEventsAbi,
+        address: g.address,
+        abi,
         eventName: 'ReleaseQueued',
-        fromBlock: gatewayFrom,
+        fromBlock: g.scanFrom,
         toBlock: to,
       }),
       client.getContractEvents({
-        address: gateway,
-        abi: releaseEventsAbi,
+        address: g.address,
+        abi,
         eventName: 'ReleaseSent',
-        fromBlock: gatewayFrom,
+        fromBlock: g.scanFrom,
         toBlock: to,
       }),
     ]);
-    for (const l of queued) if (!releaseBlock.has(l.args.index!)) releaseBlock.set(l.args.index!, l.blockNumber);
-    for (const l of sent) releaseSent.add(l.args.index!);
-    gatewayFrom = to + 1n;
+    for (const l of queued) if (!g.releaseBlock.has(l.args.index!)) g.releaseBlock.set(l.args.index!, l.blockNumber);
+    for (const l of sent) g.releaseSent.add(l.args.index!);
+    g.scanFrom = to + 1n;
   }
 }
 
@@ -568,27 +619,28 @@ async function scanGateway(head: bigint) {
  * waited more than FLUSH_AFTER seconds, and only when the gateway's fee pool can pay. The gateway re-checks
  * everything; a flush racing CRE's simply finds less to send.
  */
-async function flushReleases() {
-  if (!gateway || process.env.FLUSH === '0') return;
+async function flushReleases(g: Gw) {
+  if (process.env.FLUSH === '0') return;
+  const gateway = g.address;
   const q = releaseQueueReading(
     await client.readContract({ address: gateway, abi: releaseQueueAbi, functionName: 'releaseQueue' }),
   );
   if (q.pending === 0n) return;
   const latest = await client.getBlock();
-  await scanGateway(latest.number);
+  await scanGateway(g, latest.number);
   const now = Number(latest.timestamp);
   const maxItems = Number(process.env.FLUSH_MAX ?? 10);
   for (let i = q.head; i <= q.queued && i < q.head + BigInt(MAX_FLUSH); i++) {
-    if (releaseSent.has(i) || queuedAt.has(i)) continue;
-    const b = releaseBlock.get(i);
+    if (g.releaseSent.has(i) || g.queuedAt.has(i)) continue;
+    const b = g.releaseBlock.get(i);
     if (b === undefined) {
       // Its event is older than GATEWAY_FROM_BLOCK: count from now (never ahead of CRE on a guess).
-      queuedAt.set(i, now);
-      if (noEventLogged !== i) {
+      g.queuedAt.set(i, now);
+      if (g.noEventLogged !== i) {
         log(
-          `gateway: no ReleaseQueued event for release #${i} since block ${gw.fromBlock}: counting its wait from now`,
+          `gateway ${gateway}: no ReleaseQueued event for release #${i} since block ${g.fromBlock}: counting its wait from now`,
         );
-        noEventLogged = i;
+        g.noEventLogged = i;
       }
       continue;
     }
@@ -597,14 +649,14 @@ async function flushReleases() {
       t = Number((await client.getBlock({ blockNumber: b })).timestamp);
       blockTime.set(b, t);
     }
-    queuedAt.set(i, t);
+    g.queuedAt.set(i, t);
   }
-  const overdue = overdueReleases(q, queuedAt, releaseSent, now, flushAfter);
+  const overdue = overdueReleases(q, g.queuedAt, g.releaseSent, now, flushAfter);
   const plan = planFallbackFlush(q, overdue, { maxItems });
   if (!plan.flush) {
     if (plan.reason !== 'empty' && plan.reason !== 'cre-window')
       log(
-        `gateway: ${q.pending} release(s) waiting, not flushed (${plan.reason}; pool ${q.pool} wei, next fee ${q.nextFee} wei)`,
+        `gateway ${gateway}: ${q.pending} release(s) waiting, not flushed (${plan.reason}; pool ${q.pool} wei, next fee ${q.nextFee} wei)`,
       );
     return;
   }
@@ -617,19 +669,21 @@ async function flushReleases() {
     account,
   });
   const r = await client.waitForTransactionReceipt({ hash });
-  const sent = parseEventLogs({ abi: releaseEventsAbi, logs: r.logs, eventName: 'ReleaseSent' }).map(
-    (l) => `#${l.args.index}`,
-  );
+  const sent = [
+    ...parseEventLogs({ abi: releaseEventsAbi, logs: r.logs, eventName: 'ReleaseSent' }),
+    ...parseEventLogs({ abi: releaseEventsV3Abi, logs: r.logs, eventName: 'ReleaseSent' }),
+  ].map((l) => `#${l.args.index}`);
   log(
-    `gateway: CRE had not sent ${overdue} release(s) waiting over ${flushAfter} s: flushed ${sent.join(', ') || 'none'} of ${q.pending} queued (${r.gasUsed} gas, tx ${hash})`,
+    `gateway ${gateway}: CRE had not sent ${overdue} release(s) waiting over ${flushAfter} s: flushed ${sent.join(', ') || 'none'} of ${q.pending} queued (${r.gasUsed} gas, tx ${hash})`,
   );
-  for (const i of [...queuedAt.keys()]) if (i < q.head) queuedAt.delete(i); // bounded memory
+  for (const i of [...g.queuedAt.keys()]) if (i < q.head) g.queuedAt.delete(i); // bounded memory
 }
 
 async function tick() {
-  await flushReleases().catch((err) =>
-    log(`flush: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`),
-  );
+  for (const g of gateways)
+    await flushReleases(g).catch((err) =>
+      log(`flush ${g.address}: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`),
+    );
   const count = await client.readContract({ address: engine, abi: engineAbi, functionName: 'processCount' });
   const mine = new Set<string>();
   if (pushOnly) {

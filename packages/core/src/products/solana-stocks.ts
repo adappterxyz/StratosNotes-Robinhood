@@ -139,7 +139,8 @@ const EXT_TRANSFER_HOOK = 14;
 const EXT_SCALED_UI_AMOUNT = 25;
 const EXT_PAUSABLE = 26;
 
-const b64 = (s: string): Uint8Array => {
+/** Standard base64 as bytes (no Buffer or atob: this runs in the CRE runtime too). */
+export const base64Bytes = (s: string): Uint8Array => {
   const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const clean = s.replace(/=+$/, '');
   const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
@@ -158,7 +159,8 @@ const b64 = (s: string): Uint8Array => {
   }
   return out;
 };
-const le = (b: Uint8Array, at: number, len: number): bigint => {
+/** `len` little-endian bytes at `at` as an unsigned integer. */
+export const leUint = (b: Uint8Array, at: number, len: number): bigint => {
   let n = 0n;
   for (let i = len - 1; i >= 0; i--) n = (n << 8n) | BigInt(b[at + i]);
   return n;
@@ -170,7 +172,7 @@ const le = (b: Uint8Array, at: number, len: number): bigint => {
  * NaN value.
  */
 export function f64ToFixed18(b: Uint8Array, at = 0): bigint | null {
-  const bits = le(b, at, 8);
+  const bits = leUint(b, at, 8);
   if (bits >> 63n) return null;
   const exp = Number((bits >> 52n) & 0x7ffn);
   const frac = bits & ((1n << 52n) - 1n);
@@ -189,15 +191,15 @@ export function decodeSolanaMint(data: Uint8Array, nowSec: number): TokenReading
   let scaled: { multiplier: bigint; pending: bigint; effectiveAt: bigint } | null = null;
   let paused = false;
   for (let i = ACCOUNT_TYPE_AT + 1; i + 4 <= data.length;) {
-    const type = Number(le(data, i, 2));
-    const len = Number(le(data, i + 2, 2));
+    const type = Number(leUint(data, i, 2));
+    const len = Number(leUint(data, i + 2, 2));
     const v = i + 4;
     if (type === 0 || v + len > data.length) break;
     if (type === EXT_SCALED_UI_AMOUNT && len >= 56) {
       const multiplier = f64ToFixed18(data, v + 32);
       const pending = f64ToFixed18(data, v + 48);
       if (multiplier === null || pending === null) return { error: 'Solana mint: malformed multiplier' };
-      scaled = { multiplier, pending, effectiveAt: BigInt.asIntN(64, le(data, v + 40, 8)) };
+      scaled = { multiplier, pending, effectiveAt: BigInt.asIntN(64, leUint(data, v + 40, 8)) };
     } else if (type === EXT_PAUSABLE && len >= 33) {
       paused = data[v + 32] !== 0;
     } else if (type === EXT_TRANSFER_FEE) {
@@ -238,7 +240,7 @@ export function decodeSolanaMints(body: string, mints: readonly string[], nowSec
       return { error: 'Solana RPC: malformed account data' };
     }
     try {
-      const bytes = b64(d[0]);
+      const bytes = base64Bytes(d[0]);
       if (bytes.length < MINT_BASE) return { error: 'Solana mint: account too short' };
       return decodeSolanaMint(bytes, nowSec);
     } catch {

@@ -38,9 +38,26 @@ const issuerBots = Object.entries(RPCS).flatMap(([chain, [rpc, id]]) => {
   }];
 });
 
+// Collateral locked on Solana (docs/SOLANA.md): pay out the releases Chainlink CCIP writes to the vault's inbox
+// (solana/scripts/settler.ts; permissionless, the key in ~/.config/solana/id.json or SOLANA_KEY pays the fees).
+// Started only when a Solana deployment record exists and the paying key is on this machine.
+const solanaKey = process.env.SOLANA_KEY ?? path.join(require('node:os').homedir(), '.config/solana/id.json');
+const solanaSettler =
+  fs.existsSync(path.join(root, 'deployments/solana/devnet.json')) && fs.existsSync(solanaKey)
+    ? [{
+        name: 'sn-rh-solana-settler',
+        cwd: path.join(root, 'solana'),
+        script: 'npx',
+        args: 'tsx scripts/settler.ts',
+        env: { SOLANA_KEY: solanaKey, INTERVAL: '60' },
+        restart_delay: 10000,
+      }]
+    : [];
+
 module.exports = {
   apps: [
     ...issuerBots,
+    ...solanaSettler,
     // The indexer and the API run in the notes.markets Worker on Cloudflare D1 (services/edge); nothing to run here.
     {
       name: 'sn-rh-keeper',

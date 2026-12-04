@@ -36,4 +36,17 @@ describe('oracle sources', () => {
     for (const c of COLLATERAL_SYMBOLS) expect(oracleSourcesOfCollateral(c).length > 0, c).toBe(c !== 'USD');
     expect(oracleSourcesShort(oracleSourcesOfCollateral('USD'))).toBe('face value (no oracle)');
   });
+
+  it('a stock token on Solana: the share price from Chainlink, times the multiplier read from its mint', () => {
+    const s = oracleSourcesOfCollateral('TSLAx');
+    expect(s.map((x) => [x.role, x.provider, x.chain])).toEqual([
+      ['price', 'Chainlink', 'Robinhood Chain'],
+      ['multiplier', 'Solana', 'Solana devnet'],
+    ]);
+    expect(s[1].ref).toBe('4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V');
+    expect(s[1].url).toBe(
+      'https://explorer.solana.com/address/4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V?cluster=devnet',
+    );
+    expect(oracleSourcesShort(s)).toBe('Chainlink · Robinhood Chain + multiplier on Solana devnet');
+  });
 });

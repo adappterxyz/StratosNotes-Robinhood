@@ -10,7 +10,9 @@ import {
   NOTE_CHAIN_LABELS,
   NOTE_CHAIN_SHORT,
   remoteCollateralChains,
-  type NoteChain,
+  assetOnlyCollateralChains,
+  ASSET_CHAIN_LABELS,
+  type AssetChain,
 } from '@sn/core';
 import type { AppConfig, ChainConfig, CrossChainReceipt } from './api';
 
@@ -146,7 +148,7 @@ export function crossChainLegs(config: AppConfig): Leg[] {
 export function heldOnChoices(
   config: AppConfig,
   homeKey: string,
-): Array<{ key: 'note' | NoteChain; label: string; live: boolean }> {
+): Array<{ key: 'note' | AssetChain; label: string; live: boolean }> {
   const home = config.chains.find((c) => c.key === homeKey);
   const note = { key: 'note' as const, label: chainName(config, homeKey, true), live: true };
   if (!isNoteChain(homeKey)) return [note];
@@ -160,5 +162,12 @@ export function heldOnChoices(
         const live = !!leg && Object.keys(leg.receipts).some((sym) => !!home?.tokens?.[sym]);
         return { key: asset, label: NOTE_CHAIN_SHORT[asset], live };
       }),
+    // Solana: offered once the served config carries its vault and a receipt for it on this chain.
+    ...assetOnlyCollateralChains(homeKey).flatMap((asset) => {
+      const sol = home?.solana?.find((s) => s.chain === asset);
+      if (!sol) return [];
+      const live = Object.values(sol.tokens).some((t) => !!home?.tokens?.[t.receiptSymbol]);
+      return [{ key: asset, label: ASSET_CHAIN_LABELS[asset], live }];
+    }),
   ];
 }

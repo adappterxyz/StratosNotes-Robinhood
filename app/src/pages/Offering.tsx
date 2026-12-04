@@ -580,7 +580,9 @@ export default function OfferingPage() {
                         onClick={() =>
                           withdraw(
                             h.asset,
-                            `Released: the vault on ${auto.chain} pays your ${real} to this address over Chainlink CCIP (about 15–25 minutes once sent). Follow it in your portfolio under Collateral & receipts.`,
+                            auto.solana
+                              ? `Released: your ${real} goes to the Solana address you named, over Chainlink CCIP (about 30 minutes once sent). If you have not named one yet, it waits at the gateway: do it in your portfolio under Collateral & receipts.`
+                              : `Released: the vault on ${auto.chain} pays your ${real} to this address over Chainlink CCIP (about 15–25 minutes once sent). Follow it in your portfolio under Collateral & receipts.`,
                           )
                         }
                         data-release

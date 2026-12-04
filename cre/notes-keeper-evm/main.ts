@@ -63,6 +63,7 @@ import {
   remoteVaultAbi,
   type VaultReading,
 } from '../../packages/core/src/crosschain';
+import { solanaShortfalls } from '../../packages/core/src/solana-vault';
 import type { WorkflowDef } from '../../packages/core/src/def-types';
 import { CMC_STEP, secondSourceHold } from '../../packages/core/src/cmc';
 import {
@@ -83,6 +84,7 @@ import {
   roundHistories,
   solanaMintReadings,
   solanaRpcsSchema,
+  solanaVaultReads,
   type CmcWanted,
   type HistoryWanted,
 } from './http-feeds';
@@ -181,6 +183,26 @@ const configSchema = z.object({
       }),
     )
     .optional(),
+  /**
+   * Optional: receipts backed by tokens locked in the vault on Solana (docs/SOLANA.md). Every SOLANA_VAULT_EVERY
+   * minutes: one HTTP call per Solana chain for the vault's accounts, one chain read per receipt for its supply
+   * at home; the vault must hold what it says is locked, and the receipts must not exceed it.
+   */
+  solanaVaults: z
+    .array(
+      z.object({
+        homeChain: z.string(),
+        receipt: address,
+        chain: z.string(),
+        program: z.string(),
+        mint: z.string(),
+        tokenConfig: z.string(),
+        vaultToken: z.string(),
+        label: z.string().optional(),
+        stateBlock: z.enum(['finalized', 'latest']).optional(),
+      }),
+    )
+    .optional(),
 });
 type Config = z.infer<typeof configSchema>;
 type ChainConfig = Config['chains'][number];
@@ -198,6 +220,8 @@ function client(name: string): EVMClient {
  * next run, ~30 s later), and optional checks (vault backing) only spend what is left after that.
  */
 const READ_LIMIT = 15;
+/** Minutes between checks of the vault on Solana (solanaVaults). */
+const SOLANA_VAULT_EVERY = 5;
 let readsThisRun = 0;
 let readsReserved = 0;
 /** Whether `n` more reads fit this run, leaving the reserved ones. */
@@ -508,7 +532,9 @@ export const onCron = (runtime: Runtime<Config>): string => {
   // One read per gateway; the write counts as a report. Engine reports go first: they are due at a date.
   const flushed: string[] = [];
   for (const g of cfg.gateways ?? []) {
-    const tag = g.chainSelectorName;
+    // A home chain can have two gateways (the EVM pairs' and the one for Solana): name which in the log.
+    const shared = (cfg.gateways ?? []).filter((x) => x.chainSelectorName === g.chainSelectorName).length > 1;
+    const tag = shared ? `${g.chainSelectorName} ${g.gateway.slice(0, 8)}` : g.chainSelectorName;
     readsReserved = Math.max(0, readsReserved - 1); // this gateway's reserved read
     if (!canRead()) {
       runtime.log(`${tag} gateway flush: skipped (no chain reads left this run)`);
@@ -592,6 +618,47 @@ export const onCron = (runtime: Runtime<Config>): string => {
   const shortfalls = collateralShortfalls(readings).map(
     (s) => `${s.watch.label ?? s.watch.token} ${s.kind} missing ${s.missing}`,
   );
+  // The same question for receipts backed on Solana, in one minute of every SOLANA_VAULT_EVERY (the loop runs about once a minute): an HTTP
+  // call (CRE allows few per run, and due reports come first) and one chain read per receipt.
+  const sol = cfg.solanaVaults ?? [];
+  let solanaChecked = 0;
+  if (sol.length && Math.floor(nowSec / 60) % SOLANA_VAULT_EVERY === 0) {
+    const rows: Parameters<typeof solanaShortfalls>[0][number][] = [];
+    for (const chain of [...new Set(sol.map((w) => w.chain))]) {
+      const ws = sol.filter((w) => w.chain === chain).slice(0, Math.max(0, READ_LIMIT - readsThisRun));
+      if (!ws.length) continue;
+      const reads = solanaVaultReads(runtime, chain, ws);
+      ws.forEach((watch, i) => {
+        const read = reads[i] ?? { error: 'Solana RPC: no reading' };
+        if ('error' in read) {
+          runtime.log(`${watch.label ?? watch.mint} Solana vault check: ${read.error}`);
+          return;
+        }
+        try {
+          const receiptsOutstanding = decodeFunctionResult({
+            abi: erc20ReadAbi,
+            functionName: 'totalSupply',
+            data: view(
+              runtime,
+              client(watch.homeChain),
+              watch.receipt,
+              encodeFunctionData({ abi: erc20ReadAbi, functionName: 'totalSupply' }),
+              watch.stateBlock ?? 'finalized',
+            ),
+          });
+          rows.push({ watch, read, receiptsOutstanding });
+          runtime.log(
+            `${watch.label ?? watch.mint} on ${chain}: locked ${read.locked}, vault holds ${read.vaultBalance}, receipts ${receiptsOutstanding}`,
+          );
+        } catch (e) {
+          runtime.log(`${watch.label ?? watch.mint} Solana vault check: receipt read failed: ${(e as Error).message}`);
+        }
+      });
+    }
+    solanaChecked = rows.length;
+    for (const s of solanaShortfalls(rows))
+      shortfalls.push(`${s.watch.label ?? s.watch.token} ${s.kind} missing ${s.missing}`);
+  }
   for (const s of shortfalls) runtime.log(`[collateral shortfall] ${s}`);
   return JSON.stringify({
     due,
@@ -599,7 +666,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
     failed,
     ...(postponed.length ? { postponed } : {}),
     ...(cfg.gateways?.length ? { flushed } : {}),
-    ...(cfg.vaults?.length ? { vaults: readings.length, shortfalls } : {}),
+    ...(cfg.vaults?.length || solanaChecked ? { vaults: readings.length + solanaChecked, shortfalls } : {}),
   });
 };
 

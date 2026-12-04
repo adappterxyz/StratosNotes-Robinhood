@@ -1,12 +1,15 @@
 {
   "status": "testing",
-  "note": "Collateral vault on Solana devnet, wired to a v3 gateway on Base Sepolia. Not used by the app or the keeper yet.",
+  "note": "Collateral vault on Solana devnet, wired to a v3 gateway on Base Sepolia. Served to the app and flushed and checked by the keeper.",
   "solana": {
     "cluster": "devnet",
     "selector": "16423721717087811551",
     "router": "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C",
     "program": "7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY",
     "programBytes32": "0x660cc7ef0a4939764b58ffdef2023960f293ad36474e8820072e36717fe51e1b",
+    "state": "C9KBWzvzwacqH2EhNxkdUUheEAiC9nWvqXVZLn7h2MQ2",
+    "inbox": "Aiek9yYPcsHBtXgoBu9uxYCAK93xdhPwY3Q3kxWrzP3d",
+    "vault": "6EBWwmSUM8VzroKwgY13v7eH43hAKvsYNCyo1vuSJ5WC",
     "sender": "FFBEob3qfC84qx6Eh31HnfAHcHSPJbNNUnXYfoieH36r",
     "senderBytes32": "0xd3a5530d79ea13d469727ed22a544ea7128982ca1e445ac8a330220f0b1acd8b",
     "upgradeAuthority": "EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF",
@@ -21,6 +24,7 @@
     "router": "0xD3b06cEbF099CE7DA4AcCf578aaebFDBd6e88a93",
     "engine": "0x37184A9D436B9e8F2225cAFd5474E60A5d18FDEb",
     "gateway": "0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d",
+    "gatewayBlock": 66829261,
     "version": 3,
     "computeUnits": 200000,
     "receiverAccounts": [
@@ -34,6 +38,8 @@
     "TSLAx": {
       "mint": "4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V",
       "mintBytes32": "0x333736a84c577a72ebd19bc6aec59ff8e34ef003bdb6a8d3afd2149790c45f78",
+      "tokenConfig": "74f3jy8w8Wrvc1uB2zuFWucQQWzi4pDfvx6j8W2eLHLc",
+      "vaultToken": "AAvW2575XpgWdNd8uistiQsnGFaXkt3vJPiRY6ksmw7J",
       "program": "Token-2022",
       "decimals": 8,
       "testCopy": true,

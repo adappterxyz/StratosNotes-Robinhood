@@ -32,6 +32,8 @@ import {
   remoteCollateralOf,
   validateProductParams,
   type ProductParams,
+  DEFAULT_HAIRCUT,
+  toChain,
 } from '../src/products/params';
 
 const NOW = 1_796_000_000;
@@ -182,6 +184,17 @@ describe('an xStock as collateral for a Base note', () => {
     expect(receiptAssetChain('TSLA.rh')).toBe('robinhood-testnet');
     expect(receiptChain('TSLAx.sol')).toBeNull();
     expect(remoteCollateralOf(p)?.TSLAx?.locked.xstock?.mint).toBe(XSTOCKS.TSLAx.mint);
+  });
+
+  it('becomes the collateral when cash-backed terms are moved to Solana, and cash again when moved back', () => {
+    const cash: ProductParams = { ...p, collateralChain: undefined, collateral: [{ symbol: 'USD', haircutPct: 100 }] };
+    const moved = toChain({ ...cash, collateralChain: SOLANA_DEVNET }, 'base-sepolia');
+    expect(moved.collateralChain).toBe(SOLANA_DEVNET);
+    expect(moved.collateral).toEqual([{ symbol: 'TSLAx', haircutPct: DEFAULT_HAIRCUT.TSLAx }]);
+    expect(validateProductParams(moved)).toEqual([]);
+    const { collateralChain: _held, ...rest } = moved;
+    void _held;
+    expect(toChain(rest, 'base-sepolia').collateral).toEqual([{ symbol: 'USD', haircutPct: 100 }]);
   });
 
   it('cannot be pledged into a note, or locked for a chain with no gateway to Solana', () => {

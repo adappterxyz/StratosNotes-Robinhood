@@ -46,6 +46,31 @@ const CrossChainCfg = z.object({
     .optional(),
 });
 
+const sol = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+const SolanaCfg = z.object({
+  chain: z.string(),
+  rpc: z.string().url(),
+  selector: z.string().regex(/^\d+$/),
+  router: sol,
+  program: sol,
+  state: sol,
+  inbox: sol,
+  vault: sol,
+  sender: sol,
+  gateway: addr,
+  homeSelector: z.string().regex(/^\d+$/),
+  tokens: z.record(
+    z.object({
+      mint: sol,
+      decimals: z.number().int(),
+      tokenConfig: sol,
+      vaultToken: sol,
+      receipt: addr,
+      receiptSymbol: z.string(),
+    }),
+  ),
+});
+
 /**
  * An earlier engine on the chain whose notes stay on it (FlowEngine v3 next to v4; docs/ERC20-NOTES.md §8). The
  * app reads and acts on those notes with this engine's address, lens and ABI version; new issuance goes to the
@@ -82,6 +107,9 @@ export const ChainCfg = z.object({
    * asset chain's vault and receipts; on an asset chain its vault and the home gateway.
    */
   crossChain: CrossChainCfg.optional(),
+  /** Collateral locked on Solana (docs/SOLANA.md), passed to the app as is: per cluster, the vault program and its
+   * accounts there, and this chain's HomeGatewayV3 and receipts (core servedSolana). */
+  solana: z.array(SolanaCfg).default([]),
   /** Earlier engines on this chain, oldest first. */
   legacyEngines: z.array(LegacyEngineCfg).default([]),
   /** Earlier gateway–vault pairs of the CURRENT engine (replaced by a newer pair): receipts still held in wallets
