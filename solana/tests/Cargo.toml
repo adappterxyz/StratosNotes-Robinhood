@@ -6,6 +6,7 @@ publish = false
 
 [dev-dependencies]
 notes-vault = { path = "../programs/notes_vault", features = ["no-entrypoint"] }
+notes-access = { path = "../programs/notes_access", features = ["no-entrypoint"] }
 mock-ccip = { path = "../programs/mock_ccip", features = ["no-entrypoint"] }
 anchor-lang = "0.31.1"
 anchor-spl = "0.31.1"

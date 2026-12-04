@@ -6,10 +6,11 @@
 |---|---|
 | 1 Gateway v3 | Done. On Base Sepolia, [deployments/solana/devnet.json](../deployments/solana/devnet.json) |
 | 2 `notes_vault` program | Done. On Solana devnet; lock and release run both ways through Chainlink's router ([solana/README.md](../solana/README.md)) |
-| 3 Core and keeper | Mostly done. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. Not done: the CoinMarketCap second source, the keeper's vault check and `settle`, the v3 gateway in the keeper's flush list and in the served config |
-| 4 App | Not started (Solana wallet, lock and settle) |
-| 5 Live run | Run on a fork of Base Sepolia with the real receipts: `bash scripts/e2e-solana-collateral.sh`. A run on the live testnet needs test USDC on Base Sepolia for the demo wallets (faucet.circle.com) |
-| 6, 7 Investing from Solana | Not started |
+| 3 Core and keeper | Done except the CoinMarketCap second source. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. The deployment record is checked (`checkSolanaDeployment`) and served to the app as the chain's `solana`; the keeper flushes the v3 gateway next to the v2 one and, every five minutes, checks that the vault's token account holds what it says is locked and that the receipts at home do not exceed it (`solanaVaults`); the issuer bot releases receipts of either gateway; `solana/scripts/settler.ts` pays out the vault's inbox |
+| 4 App | Done. The wizard offers Solana devnet for a Base Sepolia note; the issue panel locks with a Solana wallet (Phantom, Solflare, Backpack; `app/src/lib/solana.ts`), shows the receipts, and registers the Solana address the collateral returns to (`setReleaseAddress`; without one a release is parked at the gateway, `unpark` sends it); the portfolio shows the same and can pay out an inbox entry. Test TSLAx for a tester's wallet: `npx tsx scripts/vault.ts give <mint> <wallet> 10` in `solana/` (the deployer's Solana key is the mint authority; there is no public faucet) |
+| 5 Live run | Run on a fork of Base Sepolia with the real receipts: `bash scripts/e2e-solana-collateral.sh`. A run on the live testnet needs test USDC on Base Sepolia for the demo wallets (faucet.circle.com), and the demo issuer's Solana address registered at the gateway |
+| 6 Hub and `notes_access` | Built and tested locally, not deployed. Home: `NoteHub.sol` and `CcipTokenRoute.sol` (`test/NoteHub.t.sol`). Solana: `solana/programs/notes_access` (`tests/tests/access.rs`). No engine change: the hub subscribes with a float the issuer lends ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)) |
+| 7 App and live run | Not started. Needs: a second gateway instance for the hub, the program on devnet, the hub verified at the engine, test USDC on Base Sepolia and Solana devnet |
 
 Facts checked 2026-12-03.
 
@@ -86,20 +87,29 @@ Default haircut 60%, as for other stock tokens. Keys `TSLAx`, `NVDAx`… are the
 **Changed 2026-12-03:** Solana is a spoke of the home-and-spokes model ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).
 Everyone pays on their own chain; conversion happens at the claim and the claimer pays for it.
 
-- **Subscribe.** The investor pays USDC to the `notes_access` program on Solana. The program reserves the units
-  with the home chain by message, then records them for the investor (a Token-2022 mint per note, non-transferable
-  at first). The USDC waits there for the issuer.
-- **Claim investment.** The issuer claims that USDC on Solana, or has it converted to the home currency at home
-  and pays the fee.
-- **Claim payment.** Coupons and the redemption are funded by the issuer at home, as today. The investor claims
-  from Solana: the home hub pays out through the conversion route and USDC arrives on Solana, less the fee. Or
-  they claim at home to an EVM address at no extra cost.
-- **Route.** For a Base note the route is real today: USDC moves between Base and Solana over CCIP. For Robinhood
-  Chain (USDG) and BNB Chain notes it needs a conversion provider.
-- **Verification.** The email attestation is signed for a Solana public key (Ed25519) and checked at subscribe.
+- **Open.** The issuer (the hub's sponsor for the note) opens the note to Solana at a price per unit in USDC, a cap
+  and a closing time, and lends the hub a float of home cash. The hub's OPEN message sets the terms in the program.
+- **Subscribe.** The investor pays USDC to the `notes_access` program on Solana (`subscribe`), which sends
+  SUBSCRIBED home. The hub subscribes at the engine with the float and answers CONFIRMED; the program then records
+  the units as the wallet's position (not transferable at first; a mint per note can come later). If the note is
+  closed or full at home the answer is a refusal and the USDC goes back to the wallet.
+- **Claim investment.** The issuer has the USDC of confirmed subscriptions paid to a Solana address it names
+  (`claimProceeds` at the hub, PROCEEDS to the program). Money still awaiting an answer cannot be paid out.
+- **Claim payment.** Coupons and the redemption are funded by the issuer at home, as today, and accrue to the hub.
+  The investor claims from Solana (`claim`): the hub pays their share through the conversion route and USDC
+  arrives in their wallet on Solana, less the route's fee. Or they name a home address and are paid there,
+  unconverted, at no fee; that also works for collateral after a default.
+- **Route.** For a Base note the route is USDC over CCIP between Base and Solana (`CcipTokenRoute`: a token-only
+  message to the wallet, a flat fee in USDC that covers the CCIP fee the route pays). For Robinhood Chain (USDG)
+  and BNB Chain notes it needs a conversion provider.
+- **Verification.** A verifier key attests a Solana wallet in the program (`attest`); with a verifier set, only
+  attested wallets subscribe. Binding it to the email check the EVM side uses is to do.
+- **One peer per chain.** A gateway talks to one program per chain, and the collateral gateway's Solana peer is
+  the vault. The hub therefore gets its own `HomeGatewayV3` instance, whose Solana peer is `notes_access`.
 
-Limits: cash-settled notes only; about 15 to 25 minutes per message, so units are confirmed about half an hour
-after paying and a claim takes about as long; the default path is not designed yet.
+Limits: cash-settled notes only; about 30 minutes per message, so units are confirmed about an hour after paying
+(there and back) and a claim on Solana takes about as long; each party pays the CCIP fee of the message it sends,
+and the hub's answers are paid from a fee pool at the hub that anyone can fund.
 
 ## Build plan
 

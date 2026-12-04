@@ -89,14 +89,36 @@ nothing to it.
 
 ## What changes in the engine
 
-Units sold on a spoke are issued at home without cash arriving at home: the proceeds stay on the spoke for the
-issuer. The engine needs a subscription path only the hub can use, which records those units as sold and their
-proceeds as held elsewhere. This is a change to audited-scope code and is designed first.
+**Nothing (changed 2026-12-03).** The first plan was a subscription path in the engine only the hub could use.
+The hub is built without it:
+
+- The hub (`NoteHub.sol`) subscribes like any investor, with home cash its **sponsor** lends it: the **float**.
+  The sponsor is whoever holds a role in the note and opens it to other chains, normally the issuer.
+- A subscription pays the issuer at once. So an issuer that sponsors its own note has the float back the moment it
+  is used: it withdraws it from the note and lends it again (its bot can do this). The float needed is the size
+  of the largest burst of spoke subscriptions, not of the raise.
+- What the spoke really raised waits on the spoke, in its currency, for the sponsor: "claim investment" pays it to
+  an address the sponsor names there. Converting it elsewhere is the sponsor's own step from there.
+- A spoke subscription with no float at home waits until the sponsor adds some (anyone can retry it), and is
+  refused and refunded on the spoke once the spoke's book has closed.
+- The engine checks the hub as it checks any investor: the hub's address needs the email attestation where the
+  engine requires one. Spoke holders are verified on their own chain.
+
+The cost of this choice: the issuer must hold some home cash to open a spoke, and its books show the hub as one
+holder. The gain: no change to audited-scope code, and the hub can be replaced without touching a note.
+
+Built and tested (not deployed): `NoteHub.sol`, `HubMessages.sol`, `IConversionRoute.sol` and `CcipTokenRoute.sol`
+(USDC over CCIP, a flat fee) in `packages/evm-engine/src/crosschain/v3`; `test/NoteHub.t.sol` runs 29 of the 30
+product fixtures with the first investor replaced by two holders on a spoke, and their claims add up to that
+investor's reference payoff. On Solana: the `notes_access` program ([SOLANA.md](SOLANA.md), part 2).
 
 ## What is not designed yet
 
-- **Default.** On a default the collateral is owed to holders. A spoke holder claims their share to an address
-  they name on the collateral's chain; whether it can also be converted to cash at the claim is open.
+- **Default.** On a default the collateral is owed to holders. The hub collects it like any payout and a spoke
+  holder claims their share to a home-chain address they name (built). Collateral that is a receipt for an asset
+  locked on another chain is then redeemed from there as today. Converting it to cash at the claim is open.
+- **A message that never comes back.** A subscription's money waits on the spoke for the hub's answer; the hub's
+  answers are sent by anyone who pays their fee. There is no timeout that refunds without an answer.
 - **The platform fee** is taken from proceeds; with proceeds on several chains it is taken on each.
 - **Fixed costs of small claims.** A conversion has a minimum cost; a small coupon may not be worth claiming alone.
   Claims add up, so a holder can wait and claim several payments at once.
@@ -106,7 +128,7 @@ proceeds as held elsewhere. This is a change to audited-scope code and is design
 1. **Collateral from any chain**: done for three chains; add Solana ([SOLANA.md](SOLANA.md), steps 1–5). The new
    gateway version is written for every spoke job from the start: 32-byte remotes, typed messages for SUBSCRIBED,
    CONFIRMED and CLAIM next to LOCK and RELEASE.
-2. **Engine subscription path and hub**, with tests.
+2. **Hub**, with tests: done, without an engine change (above).
 3. **Subscription and claim desks on EVM spokes**, cash-settled notes, with the stand-in conversion route. First
    live run: a Robinhood Chain note opened to BNB Chain, funded in USDG, claimed in a USDT stand-in.
 4. **The same desks on Solana.** A Base note opened to Solana can use the real USDC lane.

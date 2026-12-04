@@ -7,6 +7,7 @@ skip-lint = false
 
 [programs.localnet]
 notes_vault = "7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY"
+notes_access = "9dm1LhMm1BiRTjBbZbz9FqEtToj8rDT4SvDmwqUrnt8T"
 mock_ccip = "8HV8x2nQ9bJ6wN8TCrbJECKNdfPFyovge4WqJfrRXN1Z"
 
 [provider]
