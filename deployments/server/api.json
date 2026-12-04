@@ -326,6 +326,27 @@
               "receipt": "0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43",
               "receiptSymbol": "TSLAx.sol"
             }
+          },
+          "access": {
+            "chain": "solana-devnet",
+            "rpc": "https://api.devnet.solana.com",
+            "selector": "16423721717087811551",
+            "router": "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C",
+            "program": "9dm1LhMm1BiRTjBbZbz9FqEtToj8rDT4SvDmwqUrnt8T",
+            "state": "A2Cs398TXDMs6TJLj7B1pX2D44Pvr5gcQZ4dwEyPCfzg",
+            "inbox": "CyyRybxqAmpvYhnVkZZgDrdE9ChwLkfS4YjS7TMWsQZG",
+            "vault": "D1GA8Gbhw51wPhyULwKTuckTGM97eoXZ3HK42ih3q3LM",
+            "sender": "9vctUgYTPtEigVq4ujM2eMvmRE58HhYQE7PwpRV57u91",
+            "cashMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+            "cashDecimals": 6,
+            "cashSymbol": "USDC",
+            "homeSelector": "10344971235874465080",
+            "gateway": "0x66db905729dF99a39DbAa5fC6986FC75294D393E",
+            "hub": "0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e",
+            "route": "0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E",
+            "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+            "routeFee": "100000",
+            "hubBlock": 67253552
           }
         }
       ],

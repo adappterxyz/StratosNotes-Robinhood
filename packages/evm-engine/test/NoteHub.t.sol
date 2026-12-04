@@ -167,6 +167,30 @@ contract NoteHubTest is ProductsBase {
         return int256(base) * SCALE / int256(10 ** decimals[token]);
     }
 
+    /// What a spoke message costs the gateway to deliver, per fixture: the spoke sets its CCIP gas limit from
+    /// the largest (solana/scripts/access.ts: HOME_GAS).
+    function test_gasOfASubscriptionFromASpoke() public {
+        uint256 most;
+        for (uint256 i = 0; i < fixtures.length; i++) {
+            Fixture memory f = _fixture(i);
+            (uint256 units, uint256 price) = _terms(f);
+            if (units == 0) continue;
+            (uint256 pid, address issuer) = _open(f, i, price, units);
+            _fund(pid, issuer, units * price, true);
+            // The second subscription also collects for the units already held.
+            uint256 g = gasleft();
+            _subscribed(keccak256(abi.encode("g1", i)), ALICE, pid, 1);
+            uint256 first = g - gasleft();
+            g = gasleft();
+            _subscribed(keccak256(abi.encode("g2", i)), BOB, pid, units - 1);
+            uint256 second = g - gasleft();
+            if (first > most) most = first;
+            if (second > most) most = second;
+        }
+        console2.log("most gas for a SUBSCRIBED delivery", most);
+        assertLt(most, 1_200_000, "raise HOME_GAS in solana/scripts/access.ts");
+    }
+
     function test_spokeHoldersGetTheReferencePayoff() public {
         uint256 ran;
         for (uint256 i = 0; i < fixtures.length; i++) {

@@ -82,5 +82,35 @@
       "chain": "solana",
       "tx": "3R6stow2QChqxE1bNWikLJ77bXGP7vjB6mACZPHYHH45m8EWBB6MCXyPfyXCRrPTHe3YJwmgkmMicgT7r23j1c7W"
     }
-  ]
+  ],
+  "access": {
+    "status": "testing",
+    "note": "Investing from Solana: notes_access on the cluster, the hub and its own v3 gateway on the home chain.",
+    "program": "9dm1LhMm1BiRTjBbZbz9FqEtToj8rDT4SvDmwqUrnt8T",
+    "programBytes32": "0x80482980739df3951e248ed76a29c99944981ffa9a3f78ecae1f7676ac44b3d4",
+    "state": "A2Cs398TXDMs6TJLj7B1pX2D44Pvr5gcQZ4dwEyPCfzg",
+    "inbox": "CyyRybxqAmpvYhnVkZZgDrdE9ChwLkfS4YjS7TMWsQZG",
+    "vault": "D1GA8Gbhw51wPhyULwKTuckTGM97eoXZ3HK42ih3q3LM",
+    "sender": "9vctUgYTPtEigVq4ujM2eMvmRE58HhYQE7PwpRV57u91",
+    "senderBytes32": "0x8499db4112eefabcb9b71a6b3791456bbf3cde8483ac2d5e14c915f658c92150",
+    "cashMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+    "cashMintBytes32": "0x3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
+    "home": {
+      "gateway": "0x66db905729dF99a39DbAa5fC6986FC75294D393E",
+      "hub": "0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e",
+      "route": "0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E",
+      "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+      "block": 67253552,
+      "routeFee": "100000",
+      "computeUnits": 200000,
+      "receiverAccounts": [
+        "0x86082d2541801cb18713b3ba6b3af5917efa2274fb2563932345f8ebbf117cc1",
+        "0xb208e347075ef67e5c05bd72576eab32cd5f99dfa8adc6256dde8f4f5d3a5f2b"
+      ],
+      "writableBitmap": 2,
+      "hubNativeWei": "4000000000000000",
+      "routeNativeWei": "4000000000000000"
+    }
+  }
 }

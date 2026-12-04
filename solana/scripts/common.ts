@@ -18,6 +18,7 @@ export const payer = () => keypair(process.env.SOLANA_KEY ?? '~/.config/solana/i
 export const KEYS = new URL('../../.keys/solana/', import.meta.url).pathname;
 
 export const VAULT = new PublicKey('7sMtYjq1ftNAWJKp524LYhUJsyjNyrb6dGtENyn6KHPY');
+export const ACCESS = new PublicKey('9dm1LhMm1BiRTjBbZbz9FqEtToj8rDT4SvDmwqUrnt8T');
 export const pda = (seeds: (Buffer | Uint8Array)[], program: PublicKey) =>
   PublicKey.findProgramAddressSync(seeds, program)[0];
 export const u64le = (n: bigint | number) => {

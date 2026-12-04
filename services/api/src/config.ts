@@ -69,6 +69,30 @@ const SolanaCfg = z.object({
       receiptSymbol: z.string(),
     }),
   ),
+  /** Investing from this cluster (docs/SOLANA.md part 2): the notes_access program there, the hub at home. */
+  access: z
+    .object({
+      chain: z.string(),
+      rpc: z.string().url(),
+      selector: z.string().regex(/^\d+$/),
+      router: sol,
+      program: sol,
+      state: sol,
+      inbox: sol,
+      vault: sol,
+      sender: sol,
+      cashMint: sol,
+      cashDecimals: z.number().int(),
+      cashSymbol: z.string(),
+      homeSelector: z.string().regex(/^\d+$/),
+      gateway: addr,
+      hub: addr,
+      route: addr,
+      cash: addr,
+      routeFee: z.string().regex(/^\d+$/),
+      hubBlock: z.number().int(),
+    })
+    .optional(),
 });
 
 /**

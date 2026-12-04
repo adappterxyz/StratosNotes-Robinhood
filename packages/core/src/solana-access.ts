@@ -1,0 +1,280 @@
+/**
+ * Investing in a note from Solana (docs/SOLANA.md part 2, docs/HUB-AND-SPOKES.md) as the generated configs, the bots
+ * and the app see it: the `access` part of the deployment record (deployments/solana/<cluster>.json, written by
+ * scripts/deploy-hub.sh), what is served from it, and how the notes_access program's accounts are read. Pure: no
+ * file or network access here.
+ *
+ * On Solana: the notes_access program takes the cluster's USDC for a note, keeps it until the hub confirms the
+ * units, and records each wallet's position. At home: the NoteHub holds those units behind its own HomeGatewayV3
+ * (the collateral gateway's Solana peer is the vault; a gateway has one peer per chain) and pays claims, on Solana
+ * through the route (USDC over CCIP, a flat fee) or to a home-chain address.
+ */
+import { CASH_TOKENS } from './products/params';
+import {
+  bytes32ToSolana,
+  isSolanaAddress,
+  leUint,
+  SOLANA_DEVNET,
+  SOLANA_MAINNET,
+  SOLANA_RPC,
+  solanaToBytes32,
+} from './products/solana-stocks';
+import {
+  checkSolanaDeployment,
+  servedSolana,
+  solanaChainOf,
+  type ServedSolana,
+  type SolanaDeployment,
+} from './solana-vault';
+
+/** Circle's USDC mint per Solana cluster: what CCIP carries to and from Base, so what a spoke there is paid in. */
+export const SOLANA_USDC: Record<string, { mint: string; decimals: number }> = {
+  [SOLANA_DEVNET]: { mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', decimals: 6 },
+  [SOLANA_MAINNET]: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6 },
+};
+
+/** The `access` part of deployments/solana/<cluster>.json. */
+export interface SolanaAccessRecord {
+  status?: string;
+  note?: string;
+  /** The notes_access program and its PDAs: state, inbox, the token authority, the CCIP sender. */
+  program: string;
+  state: string;
+  inbox: string;
+  vault: string;
+  sender: string;
+  /** What investors pay in on Solana. */
+  cashMint: string;
+  home: {
+    /** The hub's own HomeGatewayV3, the NoteHub and the conversion route for the home cash. */
+    gateway: string;
+    hub: string;
+    route: string;
+    /** The home cash the route carries (USDC on Base). */
+    cash: string;
+    owner?: string;
+    block?: number;
+    /** The route's flat fee per claim, in the cash token's base units. */
+    routeFee: string;
+    [k: string]: unknown;
+  };
+  [k: string]: unknown;
+}
+
+export const solanaAccessOf = (x: SolanaDeployment): SolanaAccessRecord | undefined =>
+  x.access as SolanaAccessRecord | undefined;
+
+/**
+ * What is wrong with a record's `access` part (empty: nothing, or no such part). Checked on top of
+ * checkSolanaDeployment: the cash on both sides is the USDC CCIP carries on the lane, the hub's gateway is not the
+ * collateral gateway, and addresses are well formed.
+ */
+export function checkSolanaAccess(x: SolanaDeployment): string[] {
+  const a = solanaAccessOf(x);
+  if (!a) return [];
+  const e: string[] = [];
+  const chain = solanaChainOf(x);
+  for (const k of ['program', 'state', 'inbox', 'vault', 'sender', 'cashMint'] as const)
+    if (!isSolanaAddress(a[k])) e.push(`access ${k} is not a Solana address`);
+  const usdc = SOLANA_USDC[chain];
+  if (!usdc) e.push(`no USDC mint known on ${chain}`);
+  else if (a.cashMint !== usdc.mint) e.push(`access cash mint ${a.cashMint} is not USDC on ${chain} (${usdc.mint})`);
+  if (a.program === x.solana?.program) e.push('access program is the collateral vault');
+  const addr = /^0x[0-9a-fA-F]{40}$/;
+  for (const k of ['gateway', 'hub', 'route', 'cash'] as const)
+    if (!addr.test(a.home?.[k] ?? '')) e.push(`access home ${k} is not an address`);
+  if (e.length) return e;
+  if (a.home.gateway.toLowerCase() === x.home.gateway.toLowerCase())
+    e.push('the hub needs its own gateway: access home gateway is the collateral gateway');
+  const cash = CASH_TOKENS[x.home.chain];
+  if (!cash || a.home.cash.toLowerCase() !== cash.toLowerCase())
+    e.push(`access home cash ${a.home.cash} is not the cash of ${x.home.chain}`);
+  if (!/^\d+$/.test(a.home.routeFee ?? '')) e.push('access route fee is not a number');
+  return e;
+}
+
+/** What the app gets as a served Solana entry's `access` (undefined: investing from Solana is not offered). */
+export function servedSolanaAccess(x: SolanaDeployment) {
+  const a = solanaAccessOf(x);
+  if (!a || checkSolanaDeployment(x).length || checkSolanaAccess(x).length) return undefined;
+  const chain = solanaChainOf(x);
+  return {
+    chain,
+    rpc: SOLANA_RPC[chain],
+    selector: x.solana.selector,
+    router: x.solana.router,
+    program: a.program,
+    state: a.state,
+    inbox: a.inbox,
+    vault: a.vault,
+    sender: a.sender,
+    cashMint: a.cashMint,
+    cashDecimals: SOLANA_USDC[chain].decimals,
+    cashSymbol: 'USDC',
+    homeSelector: x.home.selector,
+    gateway: a.home.gateway,
+    hub: a.home.hub,
+    route: a.home.route,
+    cash: a.home.cash,
+    routeFee: a.home.routeFee,
+    hubBlock: a.home.block ?? 0,
+  };
+}
+export type ServedSolanaAccess = NonNullable<ReturnType<typeof servedSolanaAccess>>;
+
+// --- Ids ----------------------------------------------------------------------------------------------------------
+
+const hexOf = (b: Uint8Array, at = 0, len = b.length - at): `0x${string}` =>
+  `0x${Array.from(b.subarray(at, at + len), (x) => x.toString(16).padStart(2, '0')).join('')}`;
+
+/** A note's id as the hub's messages and the program's accounts carry it: 32 bytes, big-endian. */
+export function accessPidBytes(pid: bigint | number | string): Uint8Array {
+  const n = BigInt(pid);
+  if (n < 0n || n >> 256n) throw new Error(`not a note id: ${pid}`);
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) out[31 - i] = Number((n >> BigInt(i * 8)) & 0xffn);
+  return out;
+}
+const pidOf = (b: Uint8Array, at: number): bigint => BigInt(hexOf(b, at, 32));
+
+/** How the hub names a Solana wallet: its 32-byte key (NoteHub.holderKey's `holder`). */
+export const accessHolder = (wallet: string): `0x${string}` => solanaToBytes32(wallet);
+
+// --- Accounts -----------------------------------------------------------------------------------------------------
+
+/** A note offered on Solana (PDA ["note", pid]). Amounts in the cash mint's base units, units whole. */
+export interface AccessNote {
+  pid: bigint;
+  price: bigint;
+  cap: bigint;
+  closesAt: number;
+  /** Units confirmed by the hub, and units paid for that await its answer. */
+  sold: bigint;
+  pending: bigint;
+  /** Cash of confirmed subscriptions the sponsor has not claimed yet. */
+  proceeds: bigint;
+}
+
+/** Note: 8-byte discriminator, pid (32), price, cap, closes_at, sold, pending, proceeds (8 each). */
+export function decodeAccessNote(d: Uint8Array): AccessNote | null {
+  if (d.length < 88) return null;
+  return {
+    pid: pidOf(d, 8),
+    price: leUint(d, 40, 8),
+    cap: leUint(d, 48, 8),
+    closesAt: Number(BigInt.asIntN(64, leUint(d, 56, 8))),
+    sold: leUint(d, 64, 8),
+    pending: leUint(d, 72, 8),
+    proceeds: leUint(d, 80, 8),
+  };
+}
+
+/** Units of a note still for sale on Solana now (0 once its book there has closed). */
+export const accessUnitsLeft = (n: AccessNote, nowSec: number): bigint =>
+  n.price === 0n || nowSec > n.closesAt || n.sold + n.pending >= n.cap ? 0n : n.cap - n.sold - n.pending;
+
+export type AccessSubStatus = 'pending' | 'confirmed' | 'refunded';
+/** A subscription (PDA ["sub", nonce u64 LE]). */
+export interface AccessSub {
+  id: `0x${string}`;
+  pid: bigint;
+  holder: string;
+  units: bigint;
+  cash: bigint;
+  status: AccessSubStatus;
+}
+
+/** Sub: 8-byte discriminator, id, pid, holder (32 each), units, cash (8 each), status (1). */
+export function decodeAccessSub(d: Uint8Array): AccessSub | null {
+  if (d.length < 121) return null;
+  const status = ({ 1: 'pending', 2: 'confirmed', 3: 'refunded' } as const)[d[120]];
+  if (!status) return null;
+  return {
+    id: hexOf(d, 8, 32),
+    pid: pidOf(d, 40),
+    holder: bytes32ToSolana(hexOf(d, 72, 32)),
+    units: leUint(d, 104, 8),
+    cash: leUint(d, 112, 8),
+    status,
+  };
+}
+/** Where a Sub account's holder sits, for a getProgramAccounts filter. */
+export const ACCESS_SUB_HOLDER_OFFSET = 72;
+export const ACCESS_SUB_SIZE = 121;
+
+/** A wallet's units of a note (PDA ["pos", pid, holder]): 8-byte discriminator, pid, holder, units. */
+export interface AccessPosition {
+  pid: bigint;
+  holder: string;
+  units: bigint;
+}
+export function decodeAccessPosition(d: Uint8Array): AccessPosition | null {
+  if (d.length < 80) return null;
+  return { pid: pidOf(d, 8), holder: bytes32ToSolana(hexOf(d, 40, 32)), units: leUint(d, 72, 8) };
+}
+export const ACCESS_POSITION_HOLDER_OFFSET = 40;
+export const ACCESS_POSITION_SIZE = 80;
+
+export type AccessMessageKind = 'open' | 'confirmed' | 'proceeds';
+/** A hub message in the program's inbox, applied (done) or waiting for anyone to apply it. */
+export interface AccessInboxEntry {
+  index: number;
+  kind: AccessMessageKind;
+  id: `0x${string}`;
+  /** PROCEEDS: the recipient wallet. */
+  account: string | null;
+  pid: bigint;
+  /** OPEN: price per unit. CONFIRMED: units issued (0: refused). PROCEEDS: cash to pay. */
+  amount: bigint;
+  /** OPEN: the cap and the closing time. */
+  a: bigint;
+  b: bigint;
+  done: boolean;
+}
+
+const ENTRY = 122;
+/** Inbox: 8-byte discriminator, next u8, received u64, then a vector of 122-byte entries. */
+export function decodeAccessInbox(d: Uint8Array): AccessInboxEntry[] {
+  if (d.length < 21) return [];
+  const n = Number(leUint(d, 17, 4));
+  const out: AccessInboxEntry[] = [];
+  for (let i = 0; i < n && 21 + (i + 1) * ENTRY <= d.length; i++) {
+    const at = 21 + i * ENTRY;
+    const kind = ({ 16: 'open', 17: 'confirmed', 18: 'proceeds' } as const)[d[at]];
+    if (!kind) continue;
+    const account = hexOf(d, at + 33, 32);
+    out.push({
+      index: i,
+      kind,
+      id: hexOf(d, at + 1, 32),
+      account: /^0x0+$/.test(account) ? null : bytes32ToSolana(account),
+      pid: pidOf(d, at + 65),
+      amount: leUint(d, at + 97, 8),
+      a: leUint(d, at + 105, 8),
+      b: leUint(d, at + 113, 8),
+      done: d[at + 121] === 1,
+    });
+  }
+  return out;
+}
+
+/** The nonce a subscription's or a claim's id ends with (its Sub account is PDA ["sub", nonce LE]). */
+export const accessNonceOf = (id: string): bigint => BigInt(`0x${id.slice(-16)}`);
+
+/**
+ * What a claim paid on Solana brings: the amount less the route's flat fee, or null when the amount does not
+ * cover the fee (the claim would stay owed: claim to a home address instead, or wait for more payments).
+ */
+export const accessClaimNet = (owed: bigint, routeFee: bigint): bigint | null => (owed > routeFee ? owed - routeFee : null);
+
+/** A served Solana entry (servedSolana) with what investing from that cluster needs, when it is offered. */
+export type ServedSolanaEntry = ServedSolana & { access?: ServedSolanaAccess };
+
+/** servedSolana for the home chain `key`, each entry with its `access` when the record has a valid one. */
+export function servedSolanaEntries(sols: readonly SolanaDeployment[], key: string): ServedSolanaEntry[] {
+  const mine = sols.filter((s) => s.home.chain === key);
+  return servedSolana(mine, key).map((entry, i) => {
+    const access = servedSolanaAccess(mine[i]);
+    return access ? { ...entry, access } : entry;
+  });
+}

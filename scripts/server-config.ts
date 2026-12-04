@@ -21,7 +21,8 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { CrossChainDeployment } from '../packages/core/src/crosschain';
-import { pickSolana, servedSolana, solanaReceiptsOn, type SolanaDeployment } from '../packages/core/src/solana-vault';
+import { pickSolana, solanaReceiptsOn, type SolanaDeployment } from '../packages/core/src/solana-vault';
+import { checkSolanaAccess, servedSolanaEntries } from '../packages/core/src/solana-access';
 import { TEST_CASH_TOKEN } from '../packages/core/src/products/params';
 import {
   pickCrossChain,
@@ -101,6 +102,9 @@ const solana = pickSolana(
     .map((f) => ({ file: `${SOL_DIR}/${f}`, data: read<SolanaDeployment>(`${SOL_DIR}/${f}`) })),
 );
 for (const w of solana.warnings) console.warn(w);
+// Investing from Solana (the record's `access` part): served only when valid; said here when it is not.
+for (const s of solana.sols)
+  for (const w of checkSolanaAccess(s)) console.warn(`${SOL_DIR}: investing from Solana not served (${w})`);
 /** A record whose home engine is not the chain's current one has no notes to back: not served. */
 const SOL = solana.sols.filter((s) =>
   deployed.some((c) => c.key === s.home.chain && c.d.engine.toLowerCase() === s.home.engine.toLowerCase()),
@@ -133,7 +137,7 @@ const api = {
     },
     ...(servedCrossChain(XC, c.key) ? { crossChain: servedCrossChain(XC, c.key) } : {}),
     // Collateral locked on Solana (docs/SOLANA.md): the vault there and this chain's HomeGatewayV3 and receipts.
-    ...(servedSolana(SOL, c.key).length ? { solana: servedSolana(SOL, c.key) } : {}),
+    ...(servedSolanaEntries(SOL, c.key).length ? { solana: servedSolanaEntries(SOL, c.key) } : {}),
     // Earlier engines: their notes render and their holders withdraw and settle with the engine's own address,
     // lens and ABI; their cross-chain receipts (symbols shared with the current pair) and gateway–vault pair.
     legacyEngines: legacyOf(c.key, c.d.engine).map((l) => ({

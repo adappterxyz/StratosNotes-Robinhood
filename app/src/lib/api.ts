@@ -2,7 +2,7 @@
  * The API client (services/api). The app reads every note, portfolio and template from here; it writes to
  * chains directly through the SDK (lib/chains.tsx).
  */
-import type { ServedSolana, TokenMarket } from '@sn/core';
+import type { ServedSolanaEntry, TokenMarket } from '@sn/core';
 import type { TemplateEntry, TemplateSummary, WorkflowDraft } from '@sn/core';
 import type { ChainInfo, NoteState, NoteView } from '@sn/sdk';
 
@@ -25,7 +25,7 @@ export interface ChainConfig extends ChainInfo {
   crossChain?: CrossChainConfig | null;
   /** Collateral locked on Solana behind this chain's notes (docs/SOLANA.md): per cluster, the vault there and this
    * chain's own gateway and receipts (TSLAx.sol). Absent or empty: the app offers none. */
-  solana?: ServedSolana[];
+  solana?: ServedSolanaEntry[];
   /**
    * Earlier engines on this chain whose notes stay on them (none today): their notes render and
    * holders withdraw and settle on them; new issuance and subscriptions go to `engine`.
