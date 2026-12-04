@@ -265,7 +265,8 @@ export const accessNonceOf = (id: string): bigint => BigInt(`0x${id.slice(-16)}`
  * What a claim paid on Solana brings: the amount less the route's flat fee, or null when the amount does not
  * cover the fee (the claim would stay owed: claim to a home address instead, or wait for more payments).
  */
-export const accessClaimNet = (owed: bigint, routeFee: bigint): bigint | null => (owed > routeFee ? owed - routeFee : null);
+export const accessClaimNet = (owed: bigint, routeFee: bigint): bigint | null =>
+  owed > routeFee ? owed - routeFee : null;
 
 /** A served Solana entry (servedSolana) with what investing from that cluster needs, when it is offered. */
 export type ServedSolanaEntry = ServedSolana & { access?: ServedSolanaAccess };
@@ -277,4 +278,86 @@ export function servedSolanaEntries(sols: readonly SolanaDeployment[], key: stri
     const access = servedSolanaAccess(mine[i]);
     return access ? { ...entry, access } : entry;
   });
+}
+
+// --- The hub at home ----------------------------------------------------------------------------------------------
+
+/** NoteHub.sol, as much as the bots, the scripts and the app call (human-readable; parse with viem's parseAbi). */
+export const NOTE_HUB_ABI = [
+  'function notes(uint256 pid) view returns (address sponsor, uint16 subscribeStep, uint8 noteAsset, uint8 cashAsset, address cash, address noteToken, uint128 unitPrice, uint128 float, uint64 units)',
+  'function spokes(uint256 pid, uint64 chainSelector) view returns (uint64 cap, uint64 sold, uint64 closesAt, uint128 price, uint128 proceeds)',
+  'function subs(bytes32 id) view returns (uint8 status, uint64 chainSelector, uint64 units, uint256 pid, bytes32 holder)',
+  'function unitsOf(bytes32 key) view returns (uint64)',
+  'function holderKey(uint256 pid, uint64 chainSelector, bytes32 holder) pure returns (bytes32)',
+  'function owed(uint256 pid, uint64 chainSelector, bytes32 holder, uint256 asset) view returns (uint256)',
+  'function paidPerUnit(uint256 pid, uint256 asset) view returns (uint256)',
+  'function routes(uint64 chainSelector, address token) view returns (address)',
+  'function replyQueue() view returns (uint256 pending, uint256 head, uint256 queued, uint256 pool, uint256 nextFee)',
+  'function gateway() view returns (address)',
+  'function sponsor(uint256 pid, uint256 role, uint16 subscribeStep, uint8 noteAsset, uint8 cashAsset, uint128 unitPrice)',
+  'function openSpoke(uint256 pid, uint64 chainSelector, uint128 price, uint64 cap, uint64 closesAt) payable',
+  'function fundFloat(uint256 pid, uint128 amount)',
+  'function withdrawFloat(uint256 pid, uint128 amount)',
+  'function claimProceeds(uint256 pid, uint64 chainSelector, bytes32 dest) payable',
+  'function retry(bytes32 id)',
+  'function collect(uint256 pid, uint256 asset)',
+  'function flush(uint256 maxItems) payable returns (uint256 sent)',
+  'event NoteSponsored(uint256 indexed pid, address indexed sponsor, uint16 subscribeStep, address cash, uint256 unitPrice)',
+  'event SpokeOpened(uint256 indexed pid, uint64 indexed chainSelector, uint256 price, uint64 cap, uint64 closesAt, bytes32 messageId)',
+  'event SubscriptionWaiting(bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint64 units)',
+  'event SubscriptionConfirmed(bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint64 units)',
+  'event SubscriptionRefused(bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint64 units)',
+  'event ReplySent(uint256 indexed index, bytes32 messageId, uint256 fee)',
+  'event ClaimPaid(bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint256 asset, uint256 amount, uint256 fee, bytes32 dest, bool atHome)',
+  'event ClaimNotPaid(bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint256 asset, uint256 owed)',
+  'event ProceedsClaimed(uint256 indexed pid, uint64 indexed chainSelector, bytes32 dest, uint256 amount, bytes32 messageId)',
+] as const;
+
+/** The most answers one flush sends (each is a CCIP send: about 0.3M gas). */
+export const HUB_MAX_FLUSH = 8;
+
+/**
+ * How the hub's queued answers get sent: how many now, and how much native to send along when the hub's own
+ * balance does not cover them (0: it does; `fund` false: never add any, send only what the balance pays).
+ */
+export function planHubFlush(
+  q: { pending: bigint; pool: bigint; nextFee: bigint },
+  opts: { fund: boolean; max?: number } = { fund: true },
+): { items: number; value: bigint } | null {
+  if (q.pending === 0n) return null;
+  const items = Number(q.pending < BigInt(opts.max ?? HUB_MAX_FLUSH) ? q.pending : BigInt(opts.max ?? HUB_MAX_FLUSH));
+  // A tenth more than the quote: the fee moves between the read and the send; the hub keeps what is not used.
+  const need = (q.nextFee * BigInt(items) * 11n) / 10n;
+  if (q.pool >= need) return { items, value: 0n };
+  if (!opts.fund) return q.pool >= q.nextFee ? { items: Number(q.pool / (q.nextFee || 1n)) || 1, value: 0n } : null;
+  return { items, value: need - q.pool };
+}
+
+/**
+ * The float a sponsor's bot lends so waiting subscriptions go through (docs/HUB-AND-SPOKES.md: a subscription pays
+ * the issuer at once, so the same cash is lent again). Given what waits (whole units), the price of a unit at home,
+ * the float already at the hub, the sponsor's cash inside the note (withdrawable) and in its wallet: what to
+ * withdraw from the note, what to lend, and which subscriptions to retry (oldest first, as many as the cash covers).
+ */
+export function planHubFloat(i: {
+  waiting: ReadonlyArray<{ id: string; units: bigint }>;
+  unitPrice: bigint;
+  float: bigint;
+  inNote: bigint;
+  inWallet: bigint;
+}): { withdraw: bigint; fund: bigint; retry: string[] } {
+  let have = i.float + i.inNote + i.inWallet;
+  let cost = 0n;
+  const retry: string[] = [];
+  for (const w of i.waiting) {
+    const c = w.units * i.unitPrice;
+    if (c > have) break; // in order: the hub would refuse a later one first otherwise
+    have -= c;
+    cost += c;
+    retry.push(w.id);
+  }
+  const fund = cost > i.float ? cost - i.float : 0n;
+  // The wallet first; the note's cash only for what the wallet lacks.
+  const withdraw = fund > i.inWallet ? fund - i.inWallet : 0n;
+  return { withdraw, fund, retry };
 }

@@ -1,6 +1,6 @@
 # One note, any chain: home and spokes
 
-**Status: design approved 2026-12-03. Built so far: the v3 gateway and the Solana vault (collateral only); no hub, desks or conversion route.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
+**Status: design approved 2026-12-03. Built so far: the v3 gateway, the Solana vault (collateral), the hub, and Solana as the first spoke with USDC over CCIP as its route (on testnets, no live run yet: [SOLANA.md](SOLANA.md)). No desks on EVM spokes and no conversion provider yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
 another chain, live) to subscriptions and payments. [SOLANA.md](SOLANA.md) is the Solana spoke.
 
 ## The model
@@ -107,7 +107,7 @@ The hub is built without it:
 The cost of this choice: the issuer must hold some home cash to open a spoke, and its books show the hub as one
 holder. The gain: no change to audited-scope code, and the hub can be replaced without touching a note.
 
-Built and tested (not deployed): `NoteHub.sol`, `HubMessages.sol`, `IConversionRoute.sol` and `CcipTokenRoute.sol`
+Built, tested and deployed on Base Sepolia (2026-12-04): `NoteHub.sol`, `HubMessages.sol`, `IConversionRoute.sol` and `CcipTokenRoute.sol`
 (USDC over CCIP, a flat fee) in `packages/evm-engine/src/crosschain/v3`; `test/NoteHub.t.sol` runs 29 of the 30
 product fixtures with the first investor replaced by two holders on a spoke, and their claims add up to that
 investor's reference payoff. On Solana: the `notes_access` program ([SOLANA.md](SOLANA.md), part 2).

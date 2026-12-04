@@ -1,6 +1,6 @@
 # Solana: investing from Solana, and xStocks as collateral
 
-**Status: design approved 2026-12-03. Built so far (collateral only):**
+**Status: design approved 2026-12-03. Built so far:**
 
 | Step | State |
 |---|---|
@@ -9,8 +9,8 @@
 | 3 Core and keeper | Done except the CoinMarketCap second source. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. The deployment record is checked (`checkSolanaDeployment`) and served to the app as the chain's `solana`; the keeper flushes the v3 gateway next to the v2 one and, every five minutes, checks that the vault's token account holds what it says is locked and that the receipts at home do not exceed it (`solanaVaults`); the issuer bot releases receipts of either gateway; `solana/scripts/settler.ts` pays out the vault's inbox |
 | 4 App | Done. The wizard offers Solana devnet for a Base Sepolia note; the issue panel locks with a Solana wallet (Phantom, Solflare, Backpack; `app/src/lib/solana.ts`), shows the receipts, and registers the Solana address the collateral returns to (`setReleaseAddress`; without one a release is parked at the gateway, `unpark` sends it); the portfolio shows the same and can pay out an inbox entry. Test TSLAx for a tester's wallet: `npx tsx scripts/vault.ts give <mint> <wallet> 10` in `solana/` (the deployer's Solana key is the mint authority; there is no public faucet) |
 | 5 Live run | Run on a fork of Base Sepolia with the real receipts: `bash scripts/e2e-solana-collateral.sh`. A run on the live testnet needs test USDC on Base Sepolia for the demo wallets (faucet.circle.com), and the demo issuer's Solana address registered at the gateway |
-| 6 Hub and `notes_access` | Built and tested locally, not deployed. Home: `NoteHub.sol` and `CcipTokenRoute.sol` (`test/NoteHub.t.sol`). Solana: `solana/programs/notes_access` (`tests/tests/access.rs`). No engine change: the hub subscribes with a float the issuer lends ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)) |
-| 7 App and live run | Not started. Needs: a second gateway instance for the hub, the program on devnet, the hub verified at the engine, test USDC on Base Sepolia and Solana devnet |
+| 6 Hub and `notes_access` | Done. On testnets since 2026-12-04: `notes_access` on Solana devnet (cash: Circle's devnet USDC), and on Base Sepolia the hub, its own `HomeGatewayV3` and the USDC route, the hub verified at the engine (`access` in [deployments/solana/devnet.json](../deployments/solana/devnet.json); `scripts/deploy-hub.sh`). No engine change: the hub subscribes with a float the issuer lends ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)) |
+| 7 App and live run | App and bots built; no live run yet. The note page has "Buy from Solana" (subscribe with a Solana wallet, follow the subscription, claim on Solana or to a home address) and, for the issuer, "Open this note to Solana" (sponsor, cap and closing time, float, claim what Solana raised); the portfolio lists what a Solana wallet holds (`app/src/components/access`, `app/src/lib/solanaAccess.ts`). The issuer bot sends the hub's answers and lends the float again (`scripts/hub-duties.ts`); `solana/scripts/access.ts apply --loop` applies the hub's messages on Solana (pm2 `sn-rh-solana-access`); `scripts/hub.ts` is the sponsor's command line. The home side runs end to end on a fork through the real CCIP router: `bash scripts/e2e-hub.sh`. A live run needs Circle test USDC (faucet.circle.com) on Base Sepolia for the issuer and on Solana devnet for the investor |
 
 Facts checked 2026-12-03.
 

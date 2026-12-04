@@ -54,10 +54,33 @@ const solanaSettler =
       }]
     : [];
 
+// Investing from Solana (docs/SOLANA.md part 2): apply the hub's messages the notes_access program has received
+// (a note opened there, units confirmed or a refund, proceeds to the sponsor). Permissionless, like the settler;
+// the same key pays. Started only when the record has an `access` part.
+const hasAccess = (() => {
+  try {
+    return !!JSON.parse(fs.readFileSync(path.join(root, 'deployments/solana/devnet.json'), 'utf8')).access;
+  } catch {
+    return false;
+  }
+})();
+const solanaAccess =
+  hasAccess && fs.existsSync(solanaKey)
+    ? [{
+        name: 'sn-rh-solana-access',
+        cwd: path.join(root, 'solana'),
+        script: 'npx',
+        args: 'tsx scripts/access.ts apply --loop',
+        env: { SOLANA_KEY: solanaKey, INTERVAL: '60' },
+        restart_delay: 10000,
+      }]
+    : [];
+
 module.exports = {
   apps: [
     ...issuerBots,
     ...solanaSettler,
+    ...solanaAccess,
     // The indexer and the API run in the notes.markets Worker on Cloudflare D1 (services/edge); nothing to run here.
     {
       name: 'sn-rh-keeper',

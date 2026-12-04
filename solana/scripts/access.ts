@@ -11,8 +11,8 @@
  *   npx tsx scripts/access.ts claim <pid> <asset> [home 0x..]   claim on Solana, or to a home-chain address
  *   npx tsx scripts/access.ts position <pid> [wallet]
  * HOME_SELECTOR defaults to Base Sepolia, CASH_MINT to Circle's devnet USDC (the token CCIP carries to and from
- * Base Sepolia), HOME_GAS to 1,500,000 (a SUBSCRIBED costs the gateway up to 750,000: NoteHub.t.sol measures it;
- * a claim paid through the CCIP route costs more), VERIFIER to nobody (any wallet may subscribe).
+ * Base Sepolia), HOME_GAS to 1,500,000 (a SUBSCRIBED costs the gateway about 775,000 on the live engine:
+ * scripts/e2e-hub.sh prints it, NoteHub.t.sol bounds it; a claim paid through the CCIP route is printed there too), VERIFIER to nobody (any wallet may subscribe).
  */
 import { createHash } from 'node:crypto';
 import { ComputeBudgetProgram, PublicKey, SystemProgram, TransactionInstruction } from '@solana/web3.js';
@@ -112,7 +112,17 @@ async function tokenProgramOf(mint: PublicKey) {
   return acc.owner;
 }
 
-type Entry = { index: number; kind: number; id: Buffer; account: Buffer; pid: Buffer; amount: bigint; a: bigint; b: bigint; done: boolean };
+type Entry = {
+  index: number;
+  kind: number;
+  id: Buffer;
+  account: Buffer;
+  pid: Buffer;
+  amount: bigint;
+  a: bigint;
+  b: bigint;
+  done: boolean;
+};
 async function readInbox(): Promise<Entry[]> {
   const acc = await conn.getAccountInfo(inbox);
   if (!acc) throw new Error(`no inbox account ${inbox.toBase58()}`);
@@ -265,7 +275,13 @@ if (cmd === 'addresses') {
   );
 } else if (cmd === 'init' || cmd === 'set-home') {
   const me = payer();
-  const settings = Buffer.concat([ROUTER.toBuffer(), u64le(HOME_SELECTOR), evm(args[0], 32), extraArgs(), VERIFIER.toBuffer()]);
+  const settings = Buffer.concat([
+    ROUTER.toBuffer(),
+    u64le(HOME_SELECTOR),
+    evm(args[0], 32),
+    extraArgs(),
+    VERIFIER.toBuffer(),
+  ]);
   if (cmd === 'init') {
     const program = await tokenProgramOf(CASH_MINT);
     await send(

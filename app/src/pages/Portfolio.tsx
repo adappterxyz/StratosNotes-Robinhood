@@ -10,7 +10,8 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAddress } from 'viem';
 import { BadgeCheck, Coins, FileText, Landmark, Lock, RefreshCw, Wallet } from 'lucide-react';
-import { CASH_ASSET, type NoteView } from '@sn/sdk';
+import { CASH_ASSET, noteId, type NoteView } from '@sn/sdk';
+import { SolanaHoldings, useSolanaAccess } from '../components/access/SolanaAccess';
 import { entryFor, useAddress, useChains, useSigner } from '../lib/chains';
 import { errText, fmtMoney, fmtPct, isReceipt, lockedOn, nextEvent } from '../lib/format';
 import { useNotes, usePortfolio } from '../lib/live';
@@ -65,6 +66,7 @@ export default function Portfolio() {
   const nav = useNavigate();
   const { byKey } = useChains();
   const solanaVaults = useSolanaAll();
+  const solanaAccess = useSolanaAccess();
   const signer = useSigner();
   const toast = useToast();
   const { positions, payouts, refresh } = usePortfolio(address ?? undefined);
@@ -400,6 +402,17 @@ export default function Portfolio() {
             })}
           </div>
         ))}
+
+      {tab === 'subscribed' && !readOnly && solanaAccess && (
+        <div className="xc-panel stack" data-solana-bought>
+          <strong>Bought from Solana</strong>
+          <SolanaHoldings
+            noteLink={(homeKey, pid) =>
+              `/note/${encodeURIComponent(noteId(homeKey, byKey[homeKey]?.cfg.engine ?? '', pid))}`
+            }
+          />
+        </div>
+      )}
 
       {tab === 'issued' &&
         (notes === undefined ? (

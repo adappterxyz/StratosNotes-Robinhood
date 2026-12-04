@@ -49,6 +49,11 @@
  * one). Each gateway's events are read from
  * GATEWAY_FROM_BLOCK (default: the config's gatewayBlock, else FROM_BLOCK), LOG_CHUNK blocks per query (50000).
  *
+ * Investing from another chain (NoteHub, docs/HUB-AND-SPOKES.md; scripts/hub-duties.ts): with a hub for this engine
+ * (HUB, or `access.home.hub` of a deployments/solana/<cluster>.json) the bot sends the hub's queued answers to the
+ * spoke, adding native for the fee when the hub's balance is short (HUB_FUND=0: never), and lends the float again
+ * for the notes it sponsors when subscriptions wait for it (HUB_FLOAT=0: off). HUB= (empty): no hub.
+ *
  *   RPC=https://rpc.testnet.chain.robinhood.com CHAIN_ID=46630 ENGINE=0x... LENS=0x... ISSUER_KEY_FILE=path [FROM_BLOCK=n] [GATEWAY=0x...] \
  *   (Base Sepolia: RPC=https://base-sepolia-rpc.publicnode.com CHAIN_ID=84532 ENGINE/LENS/FROM_BLOCK from
  *   deployments/base-sepolia.json) \
@@ -108,6 +113,7 @@ import {
   pushPolicyFromEnv,
   type ChainInfo,
 } from '@sn/sdk';
+import { hubDuties } from './hub-duties';
 
 const env = (k: string, d?: string) => {
   const v = process.env[k] ?? d;
@@ -216,6 +222,36 @@ function gatewaysOf(): Array<{ address: Address; fromBlock: bigint }> {
     }
   return out;
 }
+/**
+ * The NoteHub of this engine (investing from another chain, docs/HUB-AND-SPOKES.md) and the block its events start
+ * at: HUB (an address; empty: none), else `access.home` of a deployments/solana/<cluster>.json whose home is this
+ * engine. With one, the bot sends the hub's answers and lends the float of the notes it sponsors (hub-duties.ts).
+ */
+function hubOf(): { address: Address; fromBlock: bigint } | null {
+  const from = BigInt(process.env.HUB_FROM_BLOCK ?? env('FROM_BLOCK', '0'));
+  if (process.env.HUB !== undefined)
+    return /^0x[0-9a-fA-F]{40}$/.test(process.env.HUB)
+      ? { address: process.env.HUB as Address, fromBlock: from }
+      : null;
+  const dir = 'deployments/solana';
+  for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith('.json')) : []) {
+    try {
+      const x = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as {
+        home?: { chainId?: number; engine?: string };
+        access?: { home?: { hub?: string; block?: number } };
+      };
+      const hub = x.access?.home?.hub;
+      if (hub && x.home?.chainId === chainId && x.home.engine?.toLowerCase() === engine.toLowerCase())
+        return {
+          address: hub as Address,
+          fromBlock: BigInt(process.env.HUB_FROM_BLOCK ?? x.access!.home!.block ?? from),
+        };
+    } catch {
+      /* not a record: no hub from it */
+    }
+  }
+  return null;
+}
 const flushAfter = Number(process.env.FLUSH_AFTER ?? 180);
 const receiptBatch = Number(process.env.RECEIPT_BATCH ?? 25);
 const logChunk = BigInt(process.env.LOG_CHUNK ?? 50_000);
@@ -254,6 +290,26 @@ const openRounds = new Map<string, bigint>();
 let pushFrom = BigInt(env('FROM_BLOCK', '0'));
 /** The widest eth_getLogs span this bot's RPC accepts, once it has refused one (scanLogs). */
 const logRange: LogRange = {};
+
+const hub = hubOf();
+const hubTick = hub
+  ? hubDuties({
+      client: client as never,
+      wallet: wallet as never,
+      account: account.address,
+      engine,
+      hub: hub.address,
+      fromBlock: hub.fromBlock,
+      logRange,
+      log,
+      fund: process.env.HUB_FUND !== '0',
+      float: process.env.HUB_FLOAT !== '0',
+    })
+  : null;
+if (hub)
+  console.log(
+    `[issuer-bot] hub ${hub.address}: answers to spokes sent${process.env.HUB_FUND === '0' ? ' from its own balance only' : ''}; float of sponsored notes ${process.env.HUB_FLOAT === '0' ? 'left to the sponsor (HUB_FLOAT=0)' : 'lent again automatically'}`,
+  );
 
 /** Holders of a note's units, paged through the lens. */
 async function holdersOf(pid: bigint): Promise<readonly Address[]> {
@@ -680,6 +736,7 @@ async function flushReleases(g: Gw) {
 }
 
 async function tick() {
+  if (hubTick) await hubTick();
   for (const g of gateways)
     await flushReleases(g).catch((err) =>
       log(`flush ${g.address}: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`),

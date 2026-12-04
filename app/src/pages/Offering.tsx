@@ -22,7 +22,8 @@ import {
   SCALE,
   stockTokenNotes,
 } from '@sn/core';
-import { CASH_ASSET, NOTE_ASSET, noteView, PHASE_LABEL, positionOf, type NoteView } from '@sn/sdk';
+import { CASH_ASSET, EvmAdapter, NOTE_ASSET, noteView, PHASE_LABEL, positionOf, type NoteView } from '@sn/sdk';
+import { BuyFromSolana, OpenToSolana } from '../components/access/SolanaAccess';
 import { useNarrow } from '../lib/useNarrow';
 import TasksPanel from '../components/TasksPanel';
 import EconomicsPanel from '../components/EconomicsPanel';
@@ -165,6 +166,13 @@ export default function OfferingPage() {
   // Notes on an earlier engine take no new subscriptions (their holders still withdraw and settle there).
   const subscribable =
     !!def && !!chain && !legacy && o.phase === 'book' && !o.custom && def.steps.some((x) => x.id === 'Task_Subscribe');
+  // The step the hub subscribes through for investors on another chain (null: the book is not open).
+  let solanaSubscribeStep: number | null = null;
+  try {
+    if (def && subscribable) solanaSubscribeStep = EvmAdapter.subscribeStep(def, s);
+  } catch {
+    solanaSubscribeStep = null;
+  }
   const run = async (what: string, f: () => Promise<{ tx: string[] }>) => {
     setBusy(true);
     setMsg(null);
@@ -481,6 +489,23 @@ export default function OfferingPage() {
               </p>
               {emailGate.dialog}
             </section>
+          )}
+
+          {/* Investing from Solana (docs/SOLANA.md part 2): each panel shows only where the chain offers it. */}
+          {chain && !legacy && !o.custom && (
+            <BuyFromSolana homeKey={s.chain} pid={BigInt(s.pid)} homeName={chain.cfg.name} />
+          )}
+          {chain && !legacy && !o.custom && isIssuer && def && (
+            <OpenToSolana
+              homeKey={s.chain}
+              pid={BigInt(s.pid)}
+              homeName={chain.cfg.name}
+              issuerRole={def.roles.indexOf('Issuer')}
+              subscribeStep={solanaSubscribeStep}
+              cashToken={s.assetTokens?.[CASH_ASSET] ?? ''}
+              unsold={remaining}
+              bookCloses={o.strikeDate}
+            />
           )}
 
           {!subscribable && !position && (

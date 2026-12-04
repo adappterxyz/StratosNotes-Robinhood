@@ -28,7 +28,12 @@ const engine = env('ENGINE') as Address;
 const holder = env('HOLDER') as Address;
 const chainId = Number(env('CHAIN_ID'));
 const transport = http(env('RPC'));
-const chain = { id: chainId, name: 'chain', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [env('RPC')] } } };
+const chain = {
+  id: chainId,
+  name: 'chain',
+  nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: [env('RPC')] } },
+};
 const client = createPublicClient({ chain, transport });
 
 if (!(await client.readContract({ address: engine, abi, functionName: 'requireEmail' }))) {
@@ -59,6 +64,11 @@ const sig = await verifier.signTypedData({
   message: { holder, emailHash, expiry, nonce },
 });
 const wallet = createWalletClient({ account: payer, chain, transport });
-const hash = await wallet.writeContract({ address: engine, abi, functionName: 'attestEmail', args: [holder, emailHash, expiry, sig] });
+const hash = await wallet.writeContract({
+  address: engine,
+  abi,
+  functionName: 'attestEmail',
+  args: [holder, emailHash, expiry, sig],
+});
 await client.waitForTransactionReceipt({ hash });
 console.log(`   ${holder} verified at the engine: ${hash}`);

@@ -15,11 +15,11 @@ import {
   type SolanaInboxEntry,
 } from '@sn/core';
 
-const web3 = () => import('@solana/web3.js');
-type Web3 = Awaited<ReturnType<typeof web3>>;
+export const web3 = () => import('@solana/web3.js');
+export type Web3 = Awaited<ReturnType<typeof web3>>;
 
-const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
-const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+export const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const WSOL = 'So11111111111111111111111111111111111111112';
 /** Anchor discriminators: sha256("global:lock" | "global:settle" | "event:Locked"), first 8 bytes. */
 const LOCK = [21, 19, 208, 43, 237, 62, 255, 87];
@@ -64,13 +64,13 @@ export function solanaWallets(): Array<{ name: string; provider: SolanaProvider 
 
 // --- Addresses and instructions -----------------------------------------------------------------------------------
 
-const enc = (s: string) => new TextEncoder().encode(s);
-const u64le = (n: bigint) => {
+export const enc = (s: string) => new TextEncoder().encode(s);
+export const u64le = (n: bigint) => {
   const b = new Uint8Array(8);
   new DataView(b.buffer).setBigUint64(0, n, true);
   return b;
 };
-const cat = (...parts: Array<Uint8Array | number[]>) => {
+export const cat = (...parts: Array<Uint8Array | number[]>) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -79,15 +79,16 @@ const cat = (...parts: Array<Uint8Array | number[]>) => {
   }
   return out;
 };
-const pda = (w: Web3, seeds: Uint8Array[], program: PublicKey) => w.PublicKey.findProgramAddressSync(seeds, program)[0];
-const ata = (w: Web3, mint: PublicKey, owner: PublicKey, tokenProgram: PublicKey) =>
+export const pda = (w: Web3, seeds: Uint8Array[], program: PublicKey) =>
+  w.PublicKey.findProgramAddressSync(seeds, program)[0];
+export const ata = (w: Web3, mint: PublicKey, owner: PublicKey, tokenProgram: PublicKey) =>
   pda(w, [owner.toBytes(), tokenProgram.toBytes(), mint.toBytes()], new w.PublicKey(ATA_PROGRAM));
-const ro = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: false });
-const rw = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
-const signer = (pubkey: PublicKey) => ({ pubkey, isSigner: true, isWritable: true });
+export const ro = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: false });
+export const rw = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
+export const signer = (pubkey: PublicKey) => ({ pubkey, isSigner: true, isWritable: true });
 
 const conns = new Map<string, Connection>();
-async function connOf(rpc: string): Promise<{ w: Web3; conn: Connection }> {
+export async function connOf(rpc: string): Promise<{ w: Web3; conn: Connection }> {
   const w = await web3();
   let conn = conns.get(rpc);
   if (!conn) {
@@ -98,7 +99,13 @@ async function connOf(rpc: string): Promise<{ w: Web3; conn: Connection }> {
 }
 
 /** The CCIP router's accounts for a message from the vault's sender address to `selector`, fee in SOL. */
-async function routerAccounts(w: Web3, conn: Connection, router: PublicKey, sender: PublicKey, selector: bigint) {
+export async function routerAccounts(
+  w: Web3,
+  conn: Connection,
+  router: PublicKey,
+  sender: PublicKey,
+  selector: bigint,
+) {
   const sel = u64le(selector);
   const config = pda(w, [enc('config')], router);
   const acc = await conn.getAccountInfo(config);
@@ -132,7 +139,7 @@ async function routerAccounts(w: Web3, conn: Connection, router: PublicKey, send
   ];
 }
 
-async function signAndSend(
+export async function signAndSend(
   w: Web3,
   conn: Connection,
   wallet: SolanaProvider,
@@ -160,7 +167,11 @@ function solanaRefusal(logs: string[]): string {
   if (/insufficient funds/i.test(text)) return 'This Solana wallet does not hold that many tokens.';
   if (/Paused/.test(text)) return 'The vault on Solana is paused.';
   if (/TokenNotAllowed/.test(text)) return 'The vault does not accept this token.';
-  if (/NotInInbox/.test(text)) return 'This release has already been paid out.';
+  if (/NotInInbox/.test(text)) return 'This has already been paid out or applied.';
+  if (/NotVerified/.test(text)) return 'This Solana wallet is not verified for this note yet.';
+  if (/NotOpen/.test(text)) return 'This note is not taking subscriptions on Solana now.';
+  if (/OverCap/.test(text)) return 'Fewer units than that are left on Solana.';
+  if (/NoUnits/.test(text)) return 'This Solana wallet holds no units of the note.';
   const anchor = /Error Message: (.+?)\.?$/m.exec(text);
   return `Solana refused the transaction${anchor ? `: ${anchor[1]}` : ''}.`;
 }

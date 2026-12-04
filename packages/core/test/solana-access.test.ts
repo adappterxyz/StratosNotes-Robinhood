@@ -21,7 +21,9 @@ import {
 } from '../src';
 
 const devnet = () =>
-  JSON.parse(readFileSync(new URL('../../../deployments/solana/devnet.json', import.meta.url), 'utf8')) as SolanaDeployment;
+  JSON.parse(
+    readFileSync(new URL('../../../deployments/solana/devnet.json', import.meta.url), 'utf8'),
+  ) as SolanaDeployment;
 const access = (d: SolanaDeployment) => d.access as SolanaAccessRecord;
 
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)));
@@ -109,9 +111,26 @@ describe('notes_access accounts', () => {
   });
 
   it('decodes a note and counts what is left', () => {
-    const d = cat(disc, accessPidBytes(7), u64(1_000_000n), u64(100n), u64(2_000n), u64(30n), u64(5n), u64(30_000_000n));
+    const d = cat(
+      disc,
+      accessPidBytes(7),
+      u64(1_000_000n),
+      u64(100n),
+      u64(2_000n),
+      u64(30n),
+      u64(5n),
+      u64(30_000_000n),
+    );
     const n = decodeAccessNote(d)!;
-    expect(n).toEqual({ pid: 7n, price: 1_000_000n, cap: 100n, closesAt: 2000, sold: 30n, pending: 5n, proceeds: 30_000_000n });
+    expect(n).toEqual({
+      pid: 7n,
+      price: 1_000_000n,
+      cap: 100n,
+      closesAt: 2000,
+      sold: 30n,
+      pending: 5n,
+      proceeds: 30_000_000n,
+    });
     expect(accessUnitsLeft(n, 1999)).toBe(65n);
     expect(accessUnitsLeft(n, 2001)).toBe(0n);
     expect(accessUnitsLeft({ ...n, sold: 95n }, 0)).toBe(0n);
@@ -125,12 +144,25 @@ describe('notes_access accounts', () => {
     expect(sub).toMatchObject({ pid: 7n, holder: WALLET, units: 4n, cash: 4_000_000n, status: 'pending' });
     expect(accessNonceOf(sub.id)).toBe(3n);
     expect(decodeAccessSub(cat(disc, id, accessPidBytes(7), wallet, u64(4n), u64(1n), Uint8Array.of(9)))).toBeNull();
-    expect(decodeAccessPosition(cat(disc, accessPidBytes(7), wallet, u64(4n)))).toEqual({ pid: 7n, holder: WALLET, units: 4n });
+    expect(decodeAccessPosition(cat(disc, accessPidBytes(7), wallet, u64(4n)))).toEqual({
+      pid: 7n,
+      holder: WALLET,
+      units: 4n,
+    });
   });
 
   it('decodes the inbox: an OPEN applied, a CONFIRMED waiting, a PROCEEDS with its recipient', () => {
     const entry = (kind: number, account: Uint8Array, amount: bigint, a: bigint, b: bigint, done: number) =>
-      cat(Uint8Array.of(kind), new Uint8Array(32).fill(kind), account, accessPidBytes(7), u64(amount), u64(a), u64(b), Uint8Array.of(done));
+      cat(
+        Uint8Array.of(kind),
+        new Uint8Array(32).fill(kind),
+        account,
+        accessPidBytes(7),
+        u64(amount),
+        u64(a),
+        u64(b),
+        Uint8Array.of(done),
+      );
     const none = new Uint8Array(32);
     const d = cat(
       disc,
@@ -155,5 +187,49 @@ describe('notes_access accounts', () => {
   it('a claim on Solana pays the amount less the route fee, or nothing it cannot cover', () => {
     expect(accessClaimNet(375_000n, 100_000n)).toBe(275_000n);
     expect(accessClaimNet(100_000n, 100_000n)).toBeNull();
+  });
+});
+
+describe('the hub bot', () => {
+  it('flushes from the hub balance, tops it up when short, or leaves it', async () => {
+    const { planHubFlush } = await import('../src');
+    expect(planHubFlush({ pending: 0n, pool: 5n, nextFee: 1n })).toBeNull();
+    expect(planHubFlush({ pending: 2n, pool: 1000n, nextFee: 100n })).toEqual({ items: 2, value: 0n });
+    expect(planHubFlush({ pending: 2n, pool: 50n, nextFee: 100n })).toEqual({ items: 2, value: 170n });
+    expect(planHubFlush({ pending: 20n, pool: 0n, nextFee: 10n })).toEqual({ items: 8, value: 88n });
+    expect(planHubFlush({ pending: 2n, pool: 50n, nextFee: 100n }, { fund: false })).toBeNull();
+    expect(planHubFlush({ pending: 3n, pool: 250n, nextFee: 100n }, { fund: false })).toEqual({ items: 2, value: 0n });
+  });
+
+  it('lends the float again from the note, in order, as far as the cash goes', async () => {
+    const { planHubFloat } = await import('../src');
+    const waiting = [
+      { id: 'a', units: 10n },
+      { id: 'b', units: 5n },
+      { id: 'c', units: 100n },
+    ];
+    const p = 1_000_000n;
+    // Nothing waits: nothing moves.
+    expect(planHubFloat({ waiting: [], unitPrice: p, float: 0n, inNote: 9n * p, inWallet: 0n })).toEqual({
+      withdraw: 0n,
+      fund: 0n,
+      retry: [],
+    });
+    // The float covers the first already: only a retry.
+    expect(
+      planHubFloat({ waiting: waiting.slice(0, 1), unitPrice: p, float: 10n * p, inNote: 0n, inWallet: 0n }),
+    ).toEqual({
+      withdraw: 0n,
+      fund: 0n,
+      retry: ['a'],
+    });
+    // The wallet first, the note's cash for the rest; the third does not fit and waits.
+    expect(planHubFloat({ waiting, unitPrice: p, float: 2n * p, inNote: 20n * p, inWallet: 3n * p })).toEqual({
+      withdraw: 10n * p,
+      fund: 13n * p,
+      retry: ['a', 'b'],
+    });
+    // Not even the first: nothing.
+    expect(planHubFloat({ waiting, unitPrice: p, float: 0n, inNote: 4n * p, inWallet: 5n * p }).retry).toEqual([]);
   });
 });
