@@ -6,7 +6,7 @@
 |---|---|
 | 1 Gateway v3 | Done. On Base Sepolia, [deployments/solana/devnet.json](../deployments/solana/devnet.json) |
 | 2 `notes_vault` program | Done. On Solana devnet; lock and release run both ways through Chainlink's router ([solana/README.md](../solana/README.md)) |
-| 3 Core and keeper | Done except the CoinMarketCap second source. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. The deployment record is checked (`checkSolanaDeployment`) and served to the app as the chain's `solana`; the keeper flushes the v3 gateway next to the v2 one and, every five minutes, checks that the vault's token account holds what it says is locked and that the receipts at home do not exceed it (`solanaVaults`); the issuer bot releases receipts of either gateway; `solana/scripts/settler.ts` pays out the vault's inbox |
+| 3 Core and keeper | Done. `TSLAx` is a collateral key locked on `solana-devnet` for Base Sepolia notes (receipt `TSLAx.sol`); both keepers read the mint's multiplier over Solana JSON-RPC and value it as share price x multiplier / Robinhood's multiplier. The deployment record is checked (`checkSolanaDeployment`) and served to the app as the chain's `solana`; the keeper flushes the v3 gateway next to the v2 one and, every five minutes, checks that the vault's token account holds what it says is locked and that the receipts at home do not exceed it (`solanaVaults`); the issuer bot releases receipts of either gateway; `solana/scripts/settler.ts` pays out the vault's inbox |
 | 4 App | Done. The wizard offers Solana devnet for a Base Sepolia note; the issue panel locks with a Solana wallet (Phantom, Solflare, Backpack; `app/src/lib/solana.ts`), shows the receipts, and registers the Solana address the collateral returns to (`setReleaseAddress`; without one a release is parked at the gateway, `unpark` sends it); the portfolio shows the same and can pay out an inbox entry. Test TSLAx for a tester's wallet: `npx tsx scripts/vault.ts give <mint> <wallet> 10` in `solana/` (the deployer's Solana key is the mint authority; there is no public faucet) |
 | 5 Live run | Run on a fork of Base Sepolia with the real receipts: `bash scripts/e2e-solana-collateral.sh`. A run on the live testnet needs test USDC on Base Sepolia for the demo wallets (faucet.circle.com), and the demo issuer's Solana address registered at the gateway |
 | 6 Hub and `notes_access` | Done. On testnets since 2026-12-04: `notes_access` on Solana devnet (cash: Circle's devnet USDC), and on Base Sepolia the hub, its own `HomeGatewayV3` and the USDC route, the hub verified at the engine (`access` in [deployments/solana/devnet.json](../deployments/solana/devnet.json); `scripts/deploy-hub.sh`). No engine change: the hub subscribes with a float the issuer lends ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)) |
@@ -75,7 +75,8 @@ multiplier**.
 - Multiplier: read from the mint's scaled UI amount config over Solana JSON-RPC, through CRE's HTTP capability (the
   route already used for Robinhood mainnet feeds). The config publishes a new multiplier and its effective time in
   advance, so the keeper holds observations around the change instead of guessing.
-- Second source: CoinMarketCap's price of the xStock, same tolerance rule as for bStocks (3% open, 2% closed).
+- No second source: xStocks are priced by Chainlink alone. The CoinMarketCap check applies only to Atlas-priced
+  tokens on BNB Chain.
 - Vault check: the keeper reads the vault's token balances over the same HTTP route each run.
 - Later: Chainlink Data Streams for the xStock itself, once we have access. It replaces the two-step price.
 
@@ -117,7 +118,7 @@ and the hub's answers are paid from a fee pool at the hub that anyone can fund.
 |---|---|---|
 | 1 | Gateway v3 (32-byte remotes, Solana extra args, message types for all three spoke jobs), Foundry tests with a mock router | 4–5 days |
 | 2 | `notes_vault` program: lock, receive, inbox, settle; Anchor tests; xStock stand-ins on devnet (Token-2022 with scaled UI amount) and a faucet | 5–6 days |
-| 3 | Core and keeper: `solana-devnet` as an asset chain, `TSLAx…` keys, multiplier and vault reads over HTTP, CoinMarketCap ids | 3 days |
+| 3 | Core and keeper: `solana-devnet` as an asset chain, `TSLAx…` keys, multiplier and vault reads over HTTP | 3 days |
 | 4 | App: Solana wallet for locking and settling, collateral step offers "Held on Solana", oracle sources list the xStock sources | 3–4 days |
 | 5 | Live run: Base Sepolia note backed by a TSLAx stand-in on devnet, to redemption and to a default | 2 days |
 | 6 | Hub on the home chain and `notes_access` on Solana: reserve, subscribe, claim investment, claim payment; verifier for Solana keys. After the EVM spokes ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md), step 2) | 8–10 days |
