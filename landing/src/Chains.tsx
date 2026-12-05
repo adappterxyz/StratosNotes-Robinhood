@@ -226,7 +226,7 @@ export default function Chains() {
             ))}
           </div>
           <p className="chain-foot" data-reveal>
-            Testnets. The stock tokens on Base, BNB Chain and Solana, and nmUSD, are our own test copies. Investing from
+            Testnets. The stock tokens on Base, BNB Chain and Solana, and the USDT on BNB Chain, are our own test copies. Investing from
             Solana is built and has not run on the live testnet yet. <a href="/support">Everything supported →</a>
           </p>
         </div>

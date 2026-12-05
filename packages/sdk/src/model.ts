@@ -66,7 +66,7 @@ export const CHAINS: Record<string, ChainInfo> = {
     cre: true,
     stablecoin: { symbol: 'USDC', address: CASH_TOKENS['base-sepolia'], decimals: 6 },
   },
-  // The third note chain: cash in nmUSD, notes.markets' test dollar (docs/BNB-CHAIN.md); CRE writes through BNB Chain
+  // The third note chain: cash in notes.markets' test USDT (docs/BNB-CHAIN.md; nmUSD before it); CRE writes through BNB Chain
   // testnet's forwarder.
   'bnb-testnet': {
     key: 'bnb-testnet',
@@ -76,7 +76,7 @@ export const CHAINS: Record<string, ChainInfo> = {
     testnet: true,
     explorer: 'https://testnet.bscscan.com',
     cre: true,
-    stablecoin: { symbol: 'nmUSD', address: CASH_TOKENS['bnb-testnet'], decimals: 6 },
+    stablecoin: { symbol: 'USDT', address: CASH_TOKENS['bnb-testnet'], decimals: 18 },
   },
   // Config only (no deployment yet): mainnet settlement in USDG; CRE cannot write here yet (keeper-fallback).
   'robinhood-mainnet': {

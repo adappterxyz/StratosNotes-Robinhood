@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseAbi, toHex, zeroAddress, type Address } from 'viem';
 import { dec, economicsOf, evmInput } from '@sn/core';
 import { engineAbi, lensAbi } from '@sn/sdk';
-import { acct, approveInputs, clients, compiled, NOTE } from './lib';
+import { acct, approveInputs, CASH_DECIMALS, clients, compiled, NOTE } from './lib';
 
 const env = (k: string, d?: string) => {
   const v = process.env[k] ?? d;
@@ -73,7 +73,12 @@ const every = Number(env('OBS_EVERY', '60'));
 const obsAt = Array.from({ length: NOTE.observations }, (_, k) => strikeAt + every * (k + 1));
 const lag = Number(env('LAG', String(Math.floor(every / 4)))),
   grace = Number(env('GRACE', String(Math.floor(every / 3))));
-await send(1, { address: usdc, abi: erc20, functionName: 'mint', args: [issuer, BigInt(pledge) * 10n ** 6n] });
+await send(1, {
+  address: usdc,
+  abi: erc20,
+  functionName: 'mint',
+  args: [issuer, BigInt(pledge) * 10n ** BigInt(CASH_DECIMALS)],
+});
 await send(1, { address: usdc, abi: erc20, functionName: 'approve', args: [dep.engine, 2n ** 255n] });
 await send(1, {
   address: dep.engine,
@@ -103,7 +108,7 @@ await send(1, {
   args: [pid, c.stepIndex.Task_Mandate, NO, []],
 });
 for (const inv of investors) {
-  const cash = BigInt(Math.round((inv.units * NOTE.issuePricePct) / 100)) * 10n ** 6n;
+  const cash = BigInt(Math.round((inv.units * NOTE.issuePricePct) / 100)) * 10n ** BigInt(CASH_DECIMALS);
   await send(inv.i, { address: usdc, abi: erc20, functionName: 'mint', args: [acct(inv.i).address, cash] });
   await send(inv.i, { address: usdc, abi: erc20, functionName: 'approve', args: [dep.engine, cash] });
   await send(inv.i, {

@@ -24,8 +24,9 @@ const MULT_TSLA = 1.25;
 const STRIKES: Record<string, number> = { ETH: 2000, BTC: 60000, SOL: 150, AMZN: 200, TSLA: 250, EUR: 1.16, JPY: 0.0064, XAU: 2650, TSLAc: 250 * MULT_TSLA, TSLAB: 250 * MULT_TSLA };
 /** The mock tokens test/Products.t.sol deploys for the real ones the notes name (USDG and USDC, WETH, Robinhood's
  * AMZN and TSLA, the TSLAc B20 stand-in on Base, the TSLAB bStock stand-in on BNB Chain), with the same decimals. The
- * stablecoins (USDG, USDC, BNB Chain's nmUSD test dollar) share one: 6 decimals each. */
-const TOKEN_ID: Record<string, number> = { USDG: 1, USDC: 1, nmUSD: 1, WETH: 2, AMZN: 3, TSLA: 4, TSLAc: 5, TSLAB: 6 };
+ * stablecoins share one mock of 6 decimals (USDG, USDC, and here BNB Chain's USDT too: its 18 decimals are run end to
+ * end by scripts/e2e-cre-evm.sh with E2E_CHAIN=bnb-testnet). */
+const TOKEN_ID: Record<string, number> = { USDG: 1, USDC: 1, USDT: 1, nmUSD: 1, WETH: 2, AMZN: 3, TSLA: 4, TSLAc: 5, TSLAB: 6 };
 const DECIMALS: Record<number, number> = { 1: 6, 2: 18, 3: 18, 4: 18, 5: 8, 6: 18 };
 /** bStocks (no per-token feed): a report carries the share's price (pxs_) and the multiplier (pxm_); px_ is their product. */
 const BSTOCK_SHARE: Record<string, string> = { TSLAB: 'TSLA' };

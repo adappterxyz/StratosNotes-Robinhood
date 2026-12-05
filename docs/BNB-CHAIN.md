@@ -14,7 +14,8 @@ notes.markets deploys its own test tokens there, all with no value, all from one
 
 | Token | What it is | Decimals |
 |---|---|---|
-| nmUSD | notes.markets' test dollar: BNB Chain notes settle in it (`TestDollar.sol`) | 6 |
+| USDT | notes.markets' test USDT: BNB Chain notes settle in it (`TestUsdt.sol`; symbol and decimals as USDT has on BNB Chain mainnet, not Tether's token). Since 2026-12-05, `scripts/deploy-bnb-usdt.sh` | 18 |
+| nmUSD | the test dollar BNB Chain notes settled in before USDT (`TestDollar.sol`): kept only as the label of those notes, no longer offered, pledged or locked for another chain | 6 |
 | TSLAB, NVDAB, AAPLB, MSFTB, AMZNB, GOOGLB, METAB | stand-ins for Binance's bStocks (`BStockStandIn.sol`), each at its real token's multiplier | 18 |
 
 The real tokens, checked on BNB Chain mainnet 2026-11-17 (symbol, name, decimals 18, `uiMultiplier`, the shared
@@ -72,8 +73,8 @@ With three chains there are six pairs, one gateway per home chain and one vault 
 |---|---|---|
 | BNB Chain | Robinhood Chain | USDG.rh, WETH.rh, TSLA.rh, AMZN.rh, AMD.rh, PLTR.rh |
 | BNB Chain | Base | USDC.base, WETH.base, TSLAc.base … METAc.base |
-| Robinhood Chain | BNB Chain | nmUSD.bnb, TSLAB.bnb … METAB.bnb |
-| Base | BNB Chain | nmUSD.bnb, TSLAB.bnb … METAB.bnb |
+| Robinhood Chain | BNB Chain | USDT.bnb, TSLAB.bnb … METAB.bnb |
+| Base | BNB Chain | USDT.bnb, TSLAB.bnb … METAB.bnb |
 | Robinhood Chain | Base | (live already) |
 | Base | Robinhood Chain | (live already) |
 

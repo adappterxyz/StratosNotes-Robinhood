@@ -124,15 +124,6 @@
     },
     {
       "homeChain": "ethereum-testnet-sepolia-base-1",
-      "receipt": "0x90E82d3f50CB2FB29d74f979CeDebF5eBC95C8ca",
-      "assetChain": "binance_smart_chain-testnet",
-      "vault": "0x072195d31BECb340506c52B4ac87Aa0a185fE843",
-      "token": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-      "label": "nmUSD.bnb",
-      "stateBlock": "latest"
-    },
-    {
-      "homeChain": "ethereum-testnet-sepolia-base-1",
       "receipt": "0x0F8F3e12D33ec2F4D327190CF360419757F8d304",
       "assetChain": "binance_smart_chain-testnet",
       "vault": "0x072195d31BECb340506c52B4ac87Aa0a185fE843",
@@ -192,6 +183,15 @@
       "vault": "0x072195d31BECb340506c52B4ac87Aa0a185fE843",
       "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
       "label": "METAB.bnb",
+      "stateBlock": "latest"
+    },
+    {
+      "homeChain": "ethereum-testnet-sepolia-base-1",
+      "receipt": "0xc8E18b9AB3081E3C26E88e507a90e0531796E97F",
+      "assetChain": "binance_smart_chain-testnet",
+      "vault": "0x072195d31BECb340506c52B4ac87Aa0a185fE843",
+      "token": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+      "label": "USDT.bnb",
       "stateBlock": "latest"
     },
     {
@@ -394,15 +394,6 @@
     },
     {
       "homeChain": "robinhood-testnet",
-      "receipt": "0xc131e8D3bA48a75B63bCC91B6e003ff02f09824e",
-      "assetChain": "binance_smart_chain-testnet",
-      "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
-      "token": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-      "label": "nmUSD.bnb",
-      "stateBlock": "latest"
-    },
-    {
-      "homeChain": "robinhood-testnet",
       "receipt": "0x9A452B729bcb76B411bf38B7814F6C82dcf0Dd38",
       "assetChain": "binance_smart_chain-testnet",
       "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
@@ -462,6 +453,15 @@
       "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
       "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
       "label": "METAB.bnb",
+      "stateBlock": "latest"
+    },
+    {
+      "homeChain": "robinhood-testnet",
+      "receipt": "0x7bfae4CbEBF0EDAdD311718F2071413b94ba3B71",
+      "assetChain": "binance_smart_chain-testnet",
+      "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
+      "token": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+      "label": "USDT.bnb",
       "stateBlock": "latest"
     }
   ],

@@ -154,7 +154,7 @@ function usdgFace() {
   ctx.arc(64, 64, 52, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
-  // A dollar sign, not one chain's token: notes pay in USDG, USDC or nmUSD depending on the chain.
+  // A dollar sign, not one chain's token: notes pay in USDG, USDC or USDT depending on the chain.
   ctx.font = '600 72px "Geist Mono", ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

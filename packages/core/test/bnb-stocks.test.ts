@@ -50,16 +50,19 @@ const bnbTsla: ProductParams = {
 };
 
 describe("Binance's bStocks on BNB Chain: notes.markets stand-ins on BNB Chain testnet", () => {
-  it('knows BNB Chain testnet as a third note chain, settled in the nmUSD test dollar', () => {
+  it('knows BNB Chain testnet as a third note chain, settled in the test USDT (nmUSD before it)', () => {
     expect(NOTE_CHAIN_LABELS[BNB]).toBe('BNB Chain testnet');
-    expect(cashTokenOf(BNB)).toEqual({ token: 'nmUSD', decimals: 6 });
+    expect(cashTokenOf(BNB)).toEqual({ token: 'USDT', decimals: 18 });
     expect(XC_CHAINS[BNB]).toMatchObject({
       chainId: 97,
       selector: '13264668187771770619',
       creName: 'binance_smart_chain-testnet',
     });
     expect(FEED_CHAIN_LABELS[BNB_TESTNET_FEED_CHAIN]).toBe('BNB Chain testnet');
-    expect(Object.keys(CHAIN_TOKENS[BNB]).sort()).toEqual(['nmUSD', ...BSTOCK_SYMBOLS].sort());
+    expect(Object.keys(CHAIN_TOKENS[BNB]).sort()).toEqual(['USDT', 'nmUSD', ...BSTOCK_SYMBOLS].sort());
+    // nmUSD is only a label for the notes issued in it: not priced, so never pledged or locked for another chain.
+    expect(CHAIN_TOKENS[BNB].nmUSD.valuedAs).toBeNull();
+    expect(collateralSymbolOfAsset('Collateral USDT')).toBe('USD');
     expect(collateralSymbolOfAsset('Collateral nmUSD')).toBe('USD');
   });
 
@@ -122,7 +125,8 @@ describe("Binance's bStocks on BNB Chain: notes.markets stand-ins on BNB Chain t
   });
 
   it('is offered, served and wired now BNB Chain testnet is deployed', () => {
-    for (const s of ['nmUSD', ...BSTOCK_SYMBOLS]) expect(EXTERNAL_TOKENS[BNB][s]).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    for (const s of ['USDT', 'nmUSD', ...BSTOCK_SYMBOLS])
+      expect(EXTERNAL_TOKENS[BNB][s]).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(CASH_TOKENS[BNB]).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(STOCK_TOKEN_FAUCETS[BNB]).toMatch(/^https:\/\/testnet\.bscscan\.com\/address\/0x/);
     expect(undeployedTokensOf(bnbTsla)).toEqual([]);
@@ -131,11 +135,11 @@ describe("Binance's bStocks on BNB Chain: notes.markets stand-ins on BNB Chain t
       collateralChoices({ chain: BNB })
         .filter((c) => c.token)
         .map((c) => c.token),
-    ).toEqual(['nmUSD', ...BSTOCK_SYMBOLS]);
+    ).toEqual(['USDT', ...BSTOCK_SYMBOLS]);
     // The network picker keeps physical delivery in TSLAB on BNB Chain.
     expect(toChain({ ...bnbTsla, chain: undefined }, BNB).settlement).toBe('physical');
     // Every pair with BNB Chain is wired, nothing pending.
-    expect(wirePlan(RH, BNB).map((w) => w.symbol)).toEqual(['nmUSD.bnb', ...BSTOCK_SYMBOLS.map((s) => `${s}.bnb`)]);
+    expect(wirePlan(RH, BNB).map((w) => w.symbol)).toEqual(['USDT.bnb', ...BSTOCK_SYMBOLS.map((s) => `${s}.bnb`)]);
     expect(pendingPlan(RH, BNB)).toEqual([]);
   });
 

@@ -390,10 +390,10 @@ export default function Landing() {
             invest, payments depend on the issuer and on the collateral pledged, and examples and simulations do not
             predict results. Any future offering will be subject to eligibility and jurisdiction rules. Tokens used as
             cash or collateral (USDG, USDC, the stock tokens) can be paused or frozen by their issuers. The stock tokens
-            on Base, BNB Chain and Solana testnets, and nmUSD, are notes.markets&apos; own test copies, not
-            Coinbase&apos;s, Binance&apos;s or Backed&apos;s. The contracts are not audited. Robinhood Chain, Base,
-            Coinbase, Binance, BNB Chain, Solana, xStocks, CoinMarketCap, Atlas and Chainlink are trademarks of their
-            owners; notes.markets is not affiliated with or endorsed by them.
+            on Base, BNB Chain and Solana testnets, and the USDT on BNB Chain testnet, are notes.markets&apos; own test
+            copies, not Coinbase&apos;s, Binance&apos;s, Backed&apos;s or Tether&apos;s. The contracts are not audited.
+            Robinhood Chain, Base, Coinbase, Binance, BNB Chain, Solana, xStocks, Tether, USDT, CoinMarketCap, Atlas and
+            Chainlink are trademarks of their owners; notes.markets is not affiliated with or endorsed by them.
           </small>
         </div>
       </footer>

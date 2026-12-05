@@ -92,6 +92,8 @@ const BADGES: Record<string, string> = {
   MSFT: 'MSFT',
   USDG: '$G',
   USDC: '$C',
+  USDT: '$T',
+  NMUSD: '$n',
   TUSD: '$t',
   HYPE: 'HY',
   // Forex (the currency's sign) and metals (the element): no logo exists.

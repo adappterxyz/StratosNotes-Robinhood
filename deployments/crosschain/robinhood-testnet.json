@@ -79,12 +79,6 @@
       "vaultBlock": 143220940,
       "gasLimit": 300000,
       "receipts": {
-        "nmUSD.bnb": {
-          "receipt": "0xc131e8D3bA48a75B63bCC91B6e003ff02f09824e",
-          "token": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-          "decimals": 6,
-          "valuedAs": "USD"
-        },
         "TSLAB.bnb": {
           "receipt": "0x9A452B729bcb76B411bf38B7814F6C82dcf0Dd38",
           "token": "0x5Daa05c6D9866AEC94D7E73462e09F8bC40C6fcD",
@@ -126,6 +120,12 @@
           "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
           "decimals": 18,
           "valuedAs": "METAB"
+        },
+        "USDT.bnb": {
+          "receipt": "0x7bfae4CbEBF0EDAdD311718F2071413b94ba3B71",
+          "token": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+          "decimals": 18,
+          "valuedAs": "USD"
         }
       }
     }

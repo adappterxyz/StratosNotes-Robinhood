@@ -40,6 +40,7 @@ import {
   type FeedSpec,
 } from './base-stocks';
 import {
+  BNB_RETIRED_CASH,
   BNB_TEST_CASH,
   BNB_TESTNET_DEPLOYMENT,
   BNB_TESTNET_FEED_CHAIN,
@@ -227,8 +228,8 @@ export type CollateralChain = 'note' | (string & {});
  * and Chainlink CRE's reports all happen there):
  *  - Robinhood Chain testnet (chain id 46630), cash USDG (Paxos), collateral USDG, WETH and Robinhood's stock tokens;
  *  - Base Sepolia (chain id 84532), cash USDC (Circle), collateral USDC, WETH and the B20 stock stand-ins (TSLAc…);
- *  - BNB Chain testnet (chain id 97), cash nmUSD (notes.markets' test dollar: BNB testnet has no stablecoin with a
- *    public faucet), collateral nmUSD and the bStocks stand-ins (TSLAB…).
+ *  - BNB Chain testnet (chain id 97), cash USDT (notes.markets' test USDT: BNB testnet has no stablecoin with a
+ *    public faucet; nmUSD before it), collateral USDT and the bStocks stand-ins (TSLAB…).
  * A term sheet with no `chain` is a Robinhood Chain note (HOME_CHAIN, the first note chain): its definition stays as
  * it was before Base was added. A term sheet naming any other chain is refused.
  */
@@ -430,13 +431,22 @@ export const CHAIN_TOKENS: Record<NoteChain, Record<string, ChainToken>> = {
     ...b20StandIns(),
   },
   'bnb-testnet': {
-    nmUSD: {
+    [BNB_TEST_CASH.token]: {
       token: BNB_TEST_CASH.token,
       decimals: BNB_TEST_CASH.decimals,
       address: BNB_TESTNET_DEPLOYMENT.cash,
-      name: `${BNB_TEST_CASH.name} (test, no value)`,
+      name: `${BNB_TEST_CASH.name} (notes.markets, no value)`,
       issuer: 'notes.markets (test token)',
       valuedAs: 'USD',
+    },
+    // The cash of notes issued before USDT: listed so those notes keep their label, never offered or pledged.
+    [BNB_RETIRED_CASH.token]: {
+      token: BNB_RETIRED_CASH.token,
+      decimals: BNB_RETIRED_CASH.decimals,
+      address: BNB_TESTNET_DEPLOYMENT.retiredCash,
+      name: `${BNB_RETIRED_CASH.name} (retired test token, no value)`,
+      issuer: 'notes.markets (test token)',
+      valuedAs: null,
     },
     ...bstockStandIns(),
   },
@@ -867,7 +877,7 @@ export function collateralSymbolOfAsset(assetName: string): string | null {
   const m = /^Collateral (\S+)$/.exec(assetName);
   if (!m) return null;
   const t = m[1].replace(/\.[a-z]+$/, '');
-  if (['USD', 'USDG', 'USDC', 'tUSD', 'nmUSD'].includes(t)) return 'USD';
+  if (['USD', 'USDG', 'USDC', 'USDT', 'tUSD', 'nmUSD'].includes(t)) return 'USD';
   for (const chain of NOTE_CHAINS) {
     const v = CHAIN_TOKENS[chain][t]?.valuedAs;
     if (v) return v;

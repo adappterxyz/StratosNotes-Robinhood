@@ -2,7 +2,7 @@
  * Where to get testnet tokens. notes.markets mints none: every token a note uses is a real one, from its issuer's
  * own faucet, linked here in the order a newcomer needs them, per network the deployment serves: gas (ETH from
  * Robinhood Chain's faucet and Base Sepolia faucets, tBNB from BNB Chain's), the cash token (USDG from Paxos on
- * Robinhood Chain, USDC from Circle on Base, nmUSD from notes.markets' faucet on BNB Chain testnet, which has no public
+ * Robinhood Chain, USDC from Circle on Base, a test USDT from notes.markets' faucet on BNB Chain testnet, which has no public
  * stablecoin faucet), WETH (wrapped from that ETH: the issue step offers it when a note takes ETH collateral), and each
  * chain's stock tokens (Robinhood's faucet; notes.markets' stand-in faucets on Base Sepolia and BNB Chain testnet). On
  * a local dev chain the API mints its mock stablecoin instead.
@@ -23,7 +23,11 @@ import { api } from '../lib/api';
 import { useAddress, useChains } from '../lib/chains';
 import { errText } from '../lib/format';
 
-const CASH_ISSUER: Record<string, string> = { USDG: 'Paxos', USDC: 'Circle', nmUSD: "notes.markets' faucet" };
+const CASH_ISSUER: Record<string, string> = {
+  USDG: 'Paxos',
+  USDC: 'Circle',
+  USDT: "notes.markets' faucet (a test copy, not Tether's)",
+};
 /** Each chain's gas token. */
 const GAS_TOKEN: Record<NoteChain, string> = {
   'robinhood-testnet': 'ETH',

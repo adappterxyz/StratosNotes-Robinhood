@@ -5,10 +5,10 @@ import {Script, console2} from "forge-std/Script.sol";
 import {BStockStandIn} from "../src/bnb-stocks/BStockStandIn.sol";
 import {BStockMultiplierFeed} from "../src/bnb-stocks/BStockMultiplierFeed.sol";
 import {BnbTestFaucet} from "../src/bnb-stocks/BnbTestFaucet.sol";
-import {TestDollar} from "../src/bnb-stocks/TestDollar.sol";
+import {TestUsdt} from "../src/bnb-stocks/TestUsdt.sol";
 import {IBStock} from "../src/bnb-stocks/IBStock.sol";
 
-/// notes.markets' test tokens on BNB Chain testnet (docs/BNB-CHAIN.md): the nmUSD test dollar (BNB Chain notes settle
+/// notes.markets' test tokens on BNB Chain testnet (docs/BNB-CHAIN.md): the test USDT (BNB Chain notes settle
 /// in it), one BStockStandIn per bStock (same symbol and 18 decimals as the real one, its multiplier read from BNB
 /// Chain mainnet at deploy time), a BStockMultiplierFeed next to each (the multiplier as an AggregatorV3 read, for
 /// collateral prices and physical delivery), and one rate-limited BnbTestFaucet that mints them all. Run by
@@ -31,12 +31,12 @@ contract DeployBnbStocks is Script {
         uint256 n = symbols.length;
         require(names.length == n && mults.length == n && real.length == n, "list lengths");
         // Ten tokens a claim, a claim a day per account, at most 10,000 tokens of each a day (18 decimals); 10,000
-        // nmUSD a claim, at most 10 million a day.
+        // test USDT a claim, at most 10 million a day.
         uint128 drip = uint128(vm.envOr("DRIP", uint256(10e18)));
         uint64 cooldown = uint64(vm.envOr("COOLDOWN", uint256(1 days)));
         uint128 cap = uint128(vm.envOr("DAILY_CAP", uint256(10_000e18)));
-        uint128 usdDrip = uint128(vm.envOr("USD_DRIP", uint256(10_000e6)));
-        uint128 usdCap = uint128(vm.envOr("USD_CAP", uint256(10_000_000e6)));
+        uint128 usdDrip = uint128(vm.envOr("USD_DRIP", uint256(10_000e18)));
+        uint128 usdCap = uint128(vm.envOr("USD_CAP", uint256(10_000_000e18)));
 
         uint256 pk = vm.envOr("DEPLOYER_KEY", uint256(0));
         if (pk != 0) vm.startBroadcast(pk);
@@ -44,7 +44,7 @@ contract DeployBnbStocks is Script {
         address deployer = pk != 0 ? vm.addr(pk) : msg.sender;
         // Owned by the deployer while it wires them, then handed to OWNER (Ownable2Step: OWNER calls acceptOwnership()).
         BnbTestFaucet faucet = new BnbTestFaucet(deployer);
-        TestDollar usd = new TestDollar(deployer);
+        TestUsdt usd = new TestUsdt(deployer);
         usd.setMinter(address(faucet), true);
         faucet.setDrip(address(usd), usdDrip, cooldown, usdCap);
         if (owner != deployer) usd.transferOwnership(owner);
@@ -75,7 +75,7 @@ contract DeployBnbStocks is Script {
         vm.stopBroadcast();
 
         console2.log("BnbTestFaucet", address(faucet));
-        console2.log("nmUSD", address(usd));
+        console2.log("USDT", address(usd));
         vm.serializeUint("out", "chainId", block.chainid);
         vm.serializeAddress("out", "owner", owner);
         vm.serializeAddress("out", "faucet", address(faucet));

@@ -32,14 +32,14 @@
         "AAPLc.base": "0x1f4778Fc18eB8331b637cbeA38b46287108eE9EB",
         "MSFTc.base": "0x275a345BE9a7c15D081fa5966D762f22b1d070d2",
         "METAc.base": "0x3D98509a392A99c9E93c67a4DA692b3192Cf9f76",
-        "nmUSD.bnb": "0xc131e8D3bA48a75B63bCC91B6e003ff02f09824e",
         "TSLAB.bnb": "0x9A452B729bcb76B411bf38B7814F6C82dcf0Dd38",
         "NVDAB.bnb": "0xB85e5190136Fef4175b83a9D7e4B6D4A41489268",
         "AAPLB.bnb": "0xA4b771D17066828ca173978109C3c11dd61EF683",
         "MSFTB.bnb": "0xC53c58c649369A5eed471071388cbBa04E1B551F",
         "AMZNB.bnb": "0xA4518C56AD4A6769944377B8b0d671FDFa16f002",
         "GOOGLB.bnb": "0xa6093d490E5BfbC830c48B91D9b6B6BC81A665Cb",
-        "METAB.bnb": "0x1E0F17f69B518a03D5c83a9180d97dA3Ee32A478"
+        "METAB.bnb": "0x1E0F17f69B518a03D5c83a9180d97dA3Ee32A478",
+        "USDT.bnb": "0x7bfae4CbEBF0EDAdD311718F2071413b94ba3B71"
       },
       "crossChain": {
         "role": "home",
@@ -107,12 +107,6 @@
             "selector": "13264668187771770619",
             "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545",
             "receipts": {
-              "nmUSD.bnb": {
-                "receipt": "0xc131e8D3bA48a75B63bCC91B6e003ff02f09824e",
-                "token": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-                "decimals": 6,
-                "valuedAs": "USD"
-              },
               "TSLAB.bnb": {
                 "receipt": "0x9A452B729bcb76B411bf38B7814F6C82dcf0Dd38",
                 "token": "0x5Daa05c6D9866AEC94D7E73462e09F8bC40C6fcD",
@@ -154,6 +148,12 @@
                 "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
                 "decimals": 18,
                 "valuedAs": "METAB"
+              },
+              "USDT.bnb": {
+                "receipt": "0x7bfae4CbEBF0EDAdD311718F2071413b94ba3B71",
+                "token": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+                "decimals": 18,
+                "valuedAs": "USD"
               }
             }
           }
@@ -188,7 +188,6 @@
         "AMZN.rh": "0x413ED5ede70bB56018608a8c0c5df0e93f33Da19",
         "AMD.rh": "0xbEcc58867E45E1Fc7942196d885D9EaD689f74bC",
         "PLTR.rh": "0x0D531d23156A9D8fd2B80F2ad190124794a562F0",
-        "nmUSD.bnb": "0x90E82d3f50CB2FB29d74f979CeDebF5eBC95C8ca",
         "TSLAB.bnb": "0x0F8F3e12D33ec2F4D327190CF360419757F8d304",
         "NVDAB.bnb": "0xd70B4e6aC65EB2463398432CF775d67454DC3208",
         "AAPLB.bnb": "0x5dc66dDB4eB797D600359fc69F49c05ee951708F",
@@ -196,6 +195,7 @@
         "AMZNB.bnb": "0x159598ee1519b2DE5bCD3CF92b1fD714D98696f3",
         "GOOGLB.bnb": "0xa015ACcB1f9BCf61De9b0Ac785930DBD825E4856",
         "METAB.bnb": "0x4Af11458E4A7e3522667db74430FEe25237C3684",
+        "USDT.bnb": "0xc8E18b9AB3081E3C26E88e507a90e0531796E97F",
         "TSLAx.sol": "0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43"
       },
       "crossChain": {
@@ -252,12 +252,6 @@
             "selector": "13264668187771770619",
             "vault": "0x072195d31BECb340506c52B4ac87Aa0a185fE843",
             "receipts": {
-              "nmUSD.bnb": {
-                "receipt": "0x90E82d3f50CB2FB29d74f979CeDebF5eBC95C8ca",
-                "token": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-                "decimals": 6,
-                "valuedAs": "USD"
-              },
               "TSLAB.bnb": {
                 "receipt": "0x0F8F3e12D33ec2F4D327190CF360419757F8d304",
                 "token": "0x5Daa05c6D9866AEC94D7E73462e09F8bC40C6fcD",
@@ -299,6 +293,12 @@
                 "token": "0x1a226DA7F988B38882ba441914A50801635af4Ca",
                 "decimals": 18,
                 "valuedAs": "METAB"
+              },
+              "USDT.bnb": {
+                "receipt": "0xc8E18b9AB3081E3C26E88e507a90e0531796E97F",
+                "token": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+                "decimals": 18,
+                "valuedAs": "USD"
               }
             }
           }
@@ -360,11 +360,12 @@
       "lens": "0xF486dfaa1111Dd20B931b304Ec7d0B967463a086",
       "fromBlock": 143220202,
       "stablecoin": {
-        "symbol": "nmUSD",
-        "address": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
-        "decimals": 6
+        "symbol": "USDT",
+        "address": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+        "decimals": 18
       },
       "tokens": {
+        "USDT": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
         "nmUSD": "0x199816ce7e0b2366b408D6F8c3158844f06E3099",
         "TSLAB": "0x5Daa05c6D9866AEC94D7E73462e09F8bC40C6fcD",
         "NVDAB": "0xf1Ef65D880e9bcE21252ffbAcbcb5FBC2a0f5B07",

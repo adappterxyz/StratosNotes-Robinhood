@@ -58,6 +58,8 @@ fork() {
   echo "$port"
 }
 
+# The mock cash has the decimals of the note chain's cash (E2E_CHAIN=bnb-testnet: USDT's 18; default 6).
+CASH_DECIMALS="$(npx tsx -e "import { CASH_DECIMALS } from '$ROOT/scripts/e2e/lib'; console.log(CASH_DECIMALS)")"
 # deploy <name> <port> <CHAIN for Deploy.s.sol>: engine + lens (mock forwarder) and a mock USDC.
 deploy() {
   local rpc="http://127.0.0.1:$2" head
@@ -66,7 +68,7 @@ deploy() {
     forge script script/Deploy.s.sol --rpc-url "$rpc" --private-key "$KEY0" --broadcast --slow > "$WORK/deploy-$1.log" 2>&1)
   python3 scripts/set-deploy-block.py "$WORK/$1.json" "$head"
   (cd packages/evm-engine && forge create test/mocks/MockERC20.sol:MockERC20 --rpc-url "$rpc" --private-key "$KEY0" \
-    --broadcast --constructor-args USDC 6 2>/dev/null | awk '/Deployed to:/ {print $3}')
+    --broadcast --constructor-args USDC "$CASH_DECIMALS" 2>/dev/null | awk '/Deployed to:/ {print $3}')
 }
 
 wait_for_completion() { # <rpc> <chain id> <note json> <driver command...>

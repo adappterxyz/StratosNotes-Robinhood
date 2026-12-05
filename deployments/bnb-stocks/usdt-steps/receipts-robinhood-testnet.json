@@ -1,0 +1,7 @@
+{
+  "gasLimit": 300000,
+  "receipts": {
+    "USDT.bnb": "0x7bfae4CbEBF0EDAdD311718F2071413b94ba3B71"
+  },
+  "vault": "0xC4fc65Eee16b9cDC44c07057D1FFE2771645a545"
+}

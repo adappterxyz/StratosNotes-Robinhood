@@ -199,7 +199,7 @@ describe('collateral locked on the other chain, both directions', () => {
     expect(receiptChain('USDG')).toBeNull();
     expect(receiptChain('TSLA.arb')).toBeNull();
     const b20 = ['AAPLc', 'AMZNc', 'METAc', 'MSFTc', 'NVDAc', 'TSLAc'].map((s) => `${s}.base`);
-    const bstocks = ['TSLAB', 'NVDAB', 'AAPLB', 'MSFTB', 'AMZNB', 'GOOGLB', 'METAB', 'nmUSD'].map((s) => `${s}.bnb`);
+    const bstocks = ['TSLAB', 'NVDAB', 'AAPLB', 'MSFTB', 'AMZNB', 'GOOGLB', 'METAB', 'USDT'].map((s) => `${s}.bnb`);
     expect(Object.keys(RECEIPTS).sort()).toEqual(
       [
         'AMD.rh',

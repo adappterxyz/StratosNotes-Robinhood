@@ -6,6 +6,7 @@ import { createPublicClient, createWalletClient, defineChain, http, type Hex, ty
 import { mnemonicToAccount } from 'viem/accounts';
 import {
   compile,
+  cashTokenOf,
   EXAMPLE_PRODUCTS,
   FEEDS,
   instantiateProduct,
@@ -36,7 +37,9 @@ export function clients(rpc: string, chainId: number) {
  * The note both runs use: a phoenix on the worst of ETH and BTC (E2E_NOTE=equity: TSLA and NVDA), three observations a short time apart
  * (coupon barrier 70%, autocall at 100% from the second observation, knock-in 60%).
  */
-export const NOTE: ProductParams =
+/** E2E_CHAIN=bnb-testnet: the same note with that chain's cash (USDT, 18 decimals) for its cash and collateral. */
+const ON_CHAIN = process.env.E2E_CHAIN ? { chain: process.env.E2E_CHAIN as ProductParams['chain'] } : {};
+const BASE_NOTE: ProductParams =
   process.env.E2E_NOTE === 'equity'
     ? // Equities: Chainlink TSLA/USD and NVDA/USD on Robinhood Chain mainnet (the stock tokens' own chain; CRE reads them
       // over HTTP JSON-RPC, the fallback keeper with viem). NYSE hours; outside them, the last close.
@@ -52,6 +55,9 @@ export const NOTE: ProductParams =
         underlyings: [FEEDS.ETH, FEEDS.BTC],
         observations: 3,
       };
+export const NOTE: ProductParams = { ...BASE_NOTE, ...ON_CHAIN };
+/** Decimals of the mock cash token the run deploys: those of the note chain's cash. */
+export const CASH_DECIMALS = cashTokenOf(NOTE).decimals;
 
 export function compiled(p: ProductParams = NOTE) {
   const prod = instantiateProduct(p);

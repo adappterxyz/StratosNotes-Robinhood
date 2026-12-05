@@ -8,6 +8,7 @@ import {BStockStandIn} from "../src/bnb-stocks/BStockStandIn.sol";
 import {BStockMultiplierFeed} from "../src/bnb-stocks/BStockMultiplierFeed.sol";
 import {BnbTestFaucet} from "../src/bnb-stocks/BnbTestFaucet.sol";
 import {TestDollar} from "../src/bnb-stocks/TestDollar.sol";
+import {TestUsdt} from "../src/bnb-stocks/TestUsdt.sol";
 import {IBStock} from "../src/bnb-stocks/IBStock.sol";
 import {ProductsBase} from "./Products.t.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
@@ -155,6 +156,24 @@ contract BStockStandInTest is Test {
         faucet.claimAll(); // skips the capped stand-in, still gets the dollar
         assertEq(t.balanceOf(carol), 0);
         assertEq(usd.balanceOf(carol), 10_000e6);
+    }
+
+    /// The test USDT (BNB Chain notes' cash): USDT's symbol and 18 decimals, marked a test token, minted only by
+    /// the owner and the faucet, which hands out 10,000 a claim.
+    function test_testUsdtReadsLikeUsdtAndComesFromTheFaucet() public {
+        TestUsdt usdt = new TestUsdt(address(this));
+        assertEq(usdt.symbol(), "USDT");
+        assertEq(usdt.decimals(), 18);
+        assertTrue(usdt.TEST_TOKEN());
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(TestUsdt.NotMinter.selector, alice));
+        usdt.mint(alice, 1);
+        usdt.setMinter(address(faucet), true);
+        faucet.setDrip(address(usdt), 10_000e18, 1 days, 10_000_000e18);
+        vm.prank(alice);
+        faucet.claim(address(usdt));
+        assertEq(usdt.balanceOf(alice), 10_000e18);
+        assertEq(faucet.tokenCount(), 3);
     }
 
     function test_multiplierFeedAnswersLikeAChainlinkFeed() public {

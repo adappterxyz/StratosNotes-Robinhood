@@ -11,6 +11,10 @@
  *   npx tsx scripts/bnb-stocks.ts apply <record> [<out.ts>]
  *       check a deployments/bnb-stocks/<chain>.json record (every stock, the test dollar, the faucet) and write it as
  *       core's bnb-stocks.deployed.ts (default packages/core/src/products/bnb-stocks.deployed.ts).
+ *   npx tsx scripts/bnb-stocks.ts set-usdt <record> <usdt.json> <out>
+ *       the record with the test USDT (DeployBnbUsdt.s.sol's output) as its cash; nmUSD becomes retiredCash.
+ *   npx tsx scripts/bnb-stocks.ts usdt-assemble <xc-record> <receipts.json> <out>
+ *       a pair's record with USDT.bnb (DeployCrossChain.s.sol ROLE=receipts output) in place of nmUSD.bnb, checked.
  *   npx tsx scripts/bnb-stocks.ts sync [<record>]
  *       compare each stand-in's multiplier (BNB Chain testnet, RPC_BNB_TESTNET) with its real token's (mainnet) and
  *       PRINT the owner's `cast send … setUIMultiplier` for each one out of step. It never sends it.
@@ -18,7 +22,18 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createPublicClient, http, type Address } from 'viem';
-import { BNB_TESTNET_DEPLOYMENT, BSTOCK_SYMBOLS, BSTOCKS, bstockAbi, isDeployedAddress } from '../packages/core/src';
+import {
+  BNB_RETIRED_CASH,
+  BNB_TEST_CASH,
+  BNB_TESTNET_DEPLOYMENT,
+  BSTOCK_SYMBOLS,
+  BSTOCKS,
+  bstockAbi,
+  checkCrossChainDeployment,
+  isDeployedAddress,
+  RECEIPT_SUFFIX,
+  type CrossChainDeployment,
+} from '../packages/core/src';
 
 const MAINNET_RPC = process.env.RPC_BNB_MAINNET ?? 'https://bsc-dataseed.bnbchain.org';
 const TESTNET_RPC = process.env.RPC_BNB_TESTNET ?? 'https://bsc-testnet-rpc.publicnode.com';
@@ -29,7 +44,10 @@ interface BnbRecord {
   chainId: number;
   owner: string;
   faucet: string;
+  /** The test USDT. */
   cash: string;
+  /** nmUSD, the cash before USDT (absent on a deployment that never had it). */
+  retiredCash?: string;
   tokens: Record<
     string,
     { token: string; multiplierFeed: string; multiplier: number | string; mainnetToken: string; decimals: number }
@@ -55,7 +73,8 @@ export function checkRecord(r: BnbRecord): string[] {
   if (r.chainId !== 97 && r.chainId !== 31337)
     e.push(`chainId ${r.chainId}: these test tokens live on BNB Chain testnet`);
   if (!isDeployedAddress(r.faucet)) e.push('faucet is not an address');
-  if (!isDeployedAddress(r.cash)) e.push('cash (nmUSD) is not an address');
+  if (!isDeployedAddress(r.cash)) e.push('cash (USDT) is not an address');
+  if (r.retiredCash !== undefined && !isDeployedAddress(r.retiredCash)) e.push('retiredCash (nmUSD) is not an address');
   for (const s of BSTOCK_SYMBOLS) {
     const t = r.tokens[s];
     if (!t) {
@@ -105,6 +124,7 @@ export const BNB_TESTNET_DEPLOYMENT: BnbDeployment = {
   feedChain: 'binance_smart_chain-testnet',
   faucet: '${r.faucet}',
   cash: '${r.cash}',
+  retiredCash: '${r.retiredCash ?? '0x0000000000000000000000000000000000000000'}',
   tokens: {
 ${rows}
   },
@@ -112,7 +132,42 @@ ${rows}
 `;
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(outFile, ts);
-  console.log(`${outFile}: nmUSD ${r.cash}, ${BSTOCK_SYMBOLS.length} stand-ins and the faucet ${r.faucet}`);
+  console.log(`${outFile}: USDT ${r.cash}, ${BSTOCK_SYMBOLS.length} stand-ins and the faucet ${r.faucet}`);
+} else if (cmd === 'set-usdt') {
+  // The record with USDT as the cash: <record> <DeployBnbUsdt output> <out>. The cash it had (nmUSD) becomes retiredCash.
+  const [file, usdtFile, outFile] = args;
+  const r = readRecord(file);
+  const usdt = read<{ usdt: string }>(usdtFile).usdt;
+  if (!isDeployedAddress(usdt)) throw new Error(`${usdtFile}: no usdt address`);
+  const next: BnbRecord = { ...r, retiredCash: r.retiredCash ?? r.cash, cash: usdt };
+  const errs = checkRecord(next);
+  if (errs.length) throw new Error(`${outFile}: ${errs.join('; ')}`);
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, JSON.stringify(next, null, 2) + '\n');
+  console.log(`${outFile}: cash USDT ${usdt}, retired nmUSD ${next.retiredCash}`);
+} else if (cmd === 'usdt-assemble') {
+  // A pair's record with USDT.bnb in place of nmUSD.bnb: <xc-record> <ROLE=receipts output> <out>.
+  const [xcFile, receiptsFile, outFile] = args;
+  const x = read<CrossChainDeployment>(xcFile);
+  const w = read<{ receipts: Record<string, string> | string; vault: string }>(receiptsFile);
+  const receipts = typeof w.receipts === 'string' ? (JSON.parse(w.receipts) as Record<string, string>) : w.receipts;
+  const remote = x.remotes.find((r) => r.chain === 'bnb-testnet');
+  if (!remote) throw new Error(`${xcFile}: no BNB Chain vault behind this gateway`);
+  if (remote.vault.toLowerCase() !== w.vault.toLowerCase()) throw new Error('the gateway answers to another vault');
+  const sym = `${BNB_TEST_CASH.token}.${RECEIPT_SUFFIX['bnb-testnet']}`;
+  if (!receipts[sym]) throw new Error(`no receipt for ${sym}`);
+  delete remote.receipts[`${BNB_RETIRED_CASH.token}.${RECEIPT_SUFFIX['bnb-testnet']}`];
+  remote.receipts[sym] = {
+    receipt: receipts[sym],
+    token: BNB_TESTNET_DEPLOYMENT.cash,
+    decimals: BNB_TEST_CASH.decimals,
+    valuedAs: 'USD',
+  };
+  const errs = checkCrossChainDeployment(x);
+  if (errs.length) throw new Error(`${outFile}: ${errs.join('; ')}`);
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, JSON.stringify(x, null, 2) + '\n');
+  console.log(`${outFile}: ${sym} ${receipts[sym]} (in place of nmUSD.bnb)`);
 } else if (cmd === 'sync') {
   const tokens = args[0]
     ? Object.fromEntries(Object.entries(readRecord(args[0]).tokens).map(([s, t]) => [s, t.token]))
@@ -137,6 +192,8 @@ ${rows}
   }
   console.log(behind ? `${behind} stand-in(s) out of step` : 'every deployed stand-in matches its real token');
 } else {
-  console.error('usage: bnb-stocks.ts env | apply <record> [out] | sync [record]');
+  console.error(
+    'usage: bnb-stocks.ts env | apply <record> [out] | set-usdt <record> <usdt.json> <out> | usdt-assemble <xc> <receipts.json> <out> | sync [record]',
+  );
   process.exit(1);
 }

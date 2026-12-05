@@ -7,7 +7,8 @@ import type { BnbDeployment } from './bnb-stocks';
 export const BNB_TESTNET_DEPLOYMENT: BnbDeployment = {
   feedChain: 'binance_smart_chain-testnet',
   faucet: '0xC7cdfBfE828E99b9bdF14CF1aBaA49b44922c8A6',
-  cash: '0x199816ce7e0b2366b408D6F8c3158844f06E3099',
+  cash: '0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF',
+  retiredCash: '0x199816ce7e0b2366b408D6F8c3158844f06E3099',
   tokens: {
     TSLAB: { token: '0x5Daa05c6D9866AEC94D7E73462e09F8bC40C6fcD', multiplierFeed: '0xb50E2A93437eDac4885295cC022837AFF0dD9df4' },
     NVDAB: { token: '0xf1Ef65D880e9bcE21252ffbAcbcb5FBC2a0f5B07', multiplierFeed: '0xD685fAb17186FdED106f2B258e8e637eadc8ad83' },

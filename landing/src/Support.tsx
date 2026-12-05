@@ -803,7 +803,7 @@ export default function Support() {
                 barrier. Atlas's price of a bStock is the token's own market price.
               </li>
               <li>
-                <b>Dollar tokens have no oracle.</b> USDG, USDC and nmUSD count at $1 as collateral.
+                <b>Dollar tokens have no oracle.</b> USDG, USDC and the test USDT on BNB Chain count at $1 as collateral.
               </li>
             </ul>
           </div>

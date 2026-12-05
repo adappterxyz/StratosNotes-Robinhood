@@ -101,8 +101,13 @@ export const BSTOCKS: Record<BStockSymbol, BStock> = {
 export const BSTOCK_SYMBOLS = Object.keys(BSTOCKS) as BStockSymbol[];
 export const isBStockSymbol = (s: string): s is BStockSymbol => s in BSTOCKS;
 
-/** notes.markets' test dollar on BNB Chain testnet (no usable public stablecoin there): 6 decimals, from the faucet. */
-export const BNB_TEST_CASH = { token: 'nmUSD', decimals: 6, name: 'notes.markets test dollar' } as const;
+/**
+ * The cash of BNB Chain testnet notes: notes.markets' test USDT (no usable public stablecoin there), from the faucet.
+ * Symbol and 18 decimals as USDT has on BNB Chain mainnet; it is not Tether's token and has no value.
+ */
+export const BNB_TEST_CASH = { token: 'USDT', decimals: 18, name: 'USDT test token' } as const;
+/** nmUSD, the test dollar BNB Chain testnet notes settled in before USDT (6 decimals): known only to label them. */
+export const BNB_RETIRED_CASH = { token: 'nmUSD', decimals: 6, name: 'notes.markets test dollar' } as const;
 
 /** notes.markets' deployment on BNB Chain testnet: the test dollar, each stand-in and its multiplier feed, the faucet. */
 export interface BnbDeployment {
@@ -110,8 +115,10 @@ export interface BnbDeployment {
   feedChain: string;
   /** StockFaucet: the stand-ins and the test dollar, rate-limited. */
   faucet: `0x${string}`;
-  /** The test dollar (BNB_TEST_CASH). */
+  /** The test USDT (BNB_TEST_CASH). */
   cash: `0x${string}`;
+  /** nmUSD (BNB_RETIRED_CASH), the cash of notes issued before USDT. */
+  retiredCash: `0x${string}`;
   tokens: Record<BStockSymbol, { token: `0x${string}`; multiplierFeed: `0x${string}` }>;
 }
 
