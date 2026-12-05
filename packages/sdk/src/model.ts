@@ -422,8 +422,22 @@ export function noteView(def: WorkflowDef, s: NoteState, now = Date.now() / 1000
 
 /** "Collateral WETH" -> ETH, "Collateral TSLA.rh" -> TSLA, "Collateral USDG" / "Collateral tUSD" -> USD (older notes' "Collateral tETH" -> ETH). */
 const collateralSymbol = collateralSymbolOfAsset;
-/** The cash asset's name: USDG for new notes, USDC for notes issued before USDG. */
+/**
+ * The cash asset by name: USDG, or USDC for notes issued before USDG. A note whose cash has another name (nmUSD on
+ * BNB Chain testnet) is read at its position instead (CASH_ASSET), see `cashAssetOf`.
+ */
 const isCashName = (name: string) => name === 'USDG' || name === 'USDC';
+/**
+ * The index of the note's cash asset: the one named USDG or USDC, else asset 1 (every note template puts its cash
+ * there) unless that is a collateral asset. Reading it by name alone left the escrow's cash at zero on chains whose
+ * cash has another name, so a funded payment still looked unfunded.
+ */
+export function cashAssetOf(def: WorkflowDef): number {
+  const byName = def.assets.findIndex((a) => isCashName(a.name));
+  if (byName >= 0) return byName;
+  const a = def.assets[CASH_ASSET];
+  return a && !a.name.startsWith('Collateral ') ? CASH_ASSET : -1;
+}
 
 /**
  * The note's economics from its state: collateral in escrow and its coverage, the payment schedule with each
@@ -475,7 +489,7 @@ export function economicsView(
     : null;
   const lag = int('lag') ?? 0,
     grace = int('grace') ?? 0;
-  const cashAsset = def.assets.findIndex((a) => isCashName(a.name));
+  const cashAsset = cashAssetOf(def);
   const escrowCash = cashAsset >= 0 ? bal(cashAsset) : 0;
 
   // What each period owes: the reference payoff along the observed path (the engine's own numbers once paid).

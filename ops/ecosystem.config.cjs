@@ -33,7 +33,7 @@ const issuerBots = Object.entries(RPCS).flatMap(([chain, [rpc, id]]) => {
     cwd: root,
     script: 'npx',
     args: 'tsx scripts/issuer-bot.ts',
-    env: { RPC: rpc, CHAIN_ID: String(id), ENGINE: dep.engine, LENS: dep.lens, FROM_BLOCK: String(dep.block ?? 0), ISSUER_KEY_FILE: '.keys/deployer.json', MINT: '1', INTERVAL: '20', MISS: process.env.MISS ?? '' },
+    env: { RPC: rpc, CHAIN_ID: String(id), ENGINE: dep.engine, LENS: dep.lens, FROM_BLOCK: String(dep.block ?? 0), ISSUER_KEY_FILE: '.keys/deployer.json', MINT: '1', INTERVAL: '20', MISS: process.env.MISS ?? '', STATE_API: process.env.STATE_API ?? 'https://notes.markets' },
     restart_delay: 10000,
   }];
 });

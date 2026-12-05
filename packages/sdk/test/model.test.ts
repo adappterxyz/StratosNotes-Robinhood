@@ -160,6 +160,21 @@ describe('events -> note state', () => {
       total: 25,
     });
     expect(v.economics!.nextCall).toMatchObject({ period: 1, total: 25, funded: false });
+    // The escrow's cash counts whatever the cash asset is called (nmUSD on BNB Chain testnet): a payment funded
+    // ahead of its date reads as funded, so the issuer is not asked for it again.
+    const cashAt = c.def.assets.findIndex((a) => a.name === 'USDG' || a.name === 'USDC');
+    expect(cashAt).toBe(1);
+    const fundedState = applyEvent(
+      s,
+      { name: 'HoldingChanged', pid: '1', asset: cashAt, owner: escrow, balance: E(25) },
+      ctx,
+    )!;
+    const renamed = { ...c.def, assets: c.def.assets.map((a, i) => (i === cashAt ? { ...a, name: 'nmUSD' } : a)) };
+    for (const d of [c.def, renamed]) {
+      const e = noteView(d, fundedState, 205).economics!;
+      expect(e.escrowCash).toBe(25);
+      expect(e.nextCall).toMatchObject({ period: 1, total: 25, funded: true });
+    }
     expect(issuerActions(c.def, { tokens: [c.stepIndex.Task_Fund1, c.stepIndex.Task_TopUp_USD] })).toEqual({
       fund: [{ step: c.stepIndex.Task_Fund1, period: 1 }],
       topUp: [{ step: c.stepIndex.Task_TopUp_USD, symbol: 'USD' }],

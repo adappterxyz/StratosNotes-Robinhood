@@ -165,10 +165,17 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     const changed = await this.logsSinceDeploy((fromBlock, toBlock) =>
       this.client.getContractEvents({ ...e, eventName: 'HoldingChanged', args: { pid }, fromBlock, toBlock }),
     );
-    const holders = [...new Set(changed.map((l) => (l.args.owner as Address).toLowerCase()))] as Address[];
     const roles = await Promise.all(
       def.roles.map((_, i) => this.client.readContract({ ...e, functionName: 'roleOf', args: [pid, BigInt(i)] })),
     );
+    // The roles' accounts (issuer, escrow) are read whatever the logs say: some public RPCs drop old logs without an
+    // error (BNB Chain testnet, after about a day), and the escrow's balance must not vanish with them.
+    const holders = [
+      ...new Set([
+        ...changed.map((l) => (l.args.owner as Address).toLowerCase()),
+        ...roles.map((r) => r.toLowerCase()),
+      ]),
+    ] as Address[];
     const assetTokens = await Promise.all(
       def.assets.map((_, i) =>
         this.client.readContract({ ...e, functionName: 'assetTokenOf', args: [pid, BigInt(i)] }),

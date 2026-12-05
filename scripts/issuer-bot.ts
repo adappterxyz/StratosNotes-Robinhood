@@ -60,6 +60,10 @@
  *   [PIDS=3,4] [MISS=4:1,7:2] [MINT=1] [TOP_UP=1] [PUSH=1|0] [PUSH_MIN=0.5] [RECEIPTS=0] [RECEIPT_BATCH=25] \
  *   [FLUSH_AFTER=180] [INTERVAL=10] npx tsx scripts/issuer-bot.ts [--once]
  *
+ * STATE_API=https://notes.markets: also read each note's payment history (milestones) from the site's index. The
+ * bot rebuilds a note from the engine's logs on every pass, and some public RPCs drop old logs without an error (BNB
+ * Chain testnet, after about a day): a paid period then looked unpaid and the next one was never funded.
+ *
  * PIDS: the notes to look after (default: every note whose Issuer role is this key). MISS: pid:period payments
  * to leave unfunded. MINT=1: mint tokens the wallet lacks where the key may mint (a local MockERC20, or the retired
  * tUSD of a TEST_TOKENS rehearsal, as its owner). Real tokens (USDG, USDC, WETH, Robinhood's stock tokens) must already be
@@ -109,6 +113,7 @@ import {
   lensAbi,
   noteId,
   noteView,
+  type NoteState,
   pushesNote,
   pushPolicyFromEnv,
   type ChainInfo,
@@ -150,6 +155,27 @@ const miss = new Set(
 const only = process.env.PIDS ? new Set(process.env.PIDS.split(',').map((s) => s.trim())) : null;
 const mintAbi = parseAbi(['function mint(address to, uint256 amount)']);
 const log = (s: string) => console.log(`[issuer-bot] ${s}`);
+
+/**
+ * The note's milestones as the site's index recorded them (STATE_API), added to what the RPC's logs still show.
+ * Balances, fields and positions stay as read from the chain. A failed request changes nothing.
+ */
+const stateApi = (process.env.STATE_API ?? '').replace(/\/+$/, '');
+async function withIndexedHistory(s: NoteState): Promise<NoteState> {
+  if (!stateApi) return s;
+  try {
+    const r = await fetch(`${stateApi}/api/notes/${s.id}`, { signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return s;
+    const indexed = ((await r.json()) as { state?: NoteState }).state?.milestones ?? [];
+    const seen = new Set((s.milestones ?? []).map((m) => `${m.code}:${m.step}:${m.at}`));
+    const more = indexed.filter((m) => !seen.has(`${m.code}:${m.step}:${m.at}`));
+    return more.length ? { ...s, milestones: [...(s.milestones ?? []), ...more].sort((a, b) => a.at - b.at) } : s;
+  } catch {
+    return s;
+  }
+}
+/** What this run has put into each payment (pid:period), so a reading that misses it cannot make it pay twice. */
+const fundedHere = new Map<string, number>();
 const flushAbi = parseAbi(['function flush(uint256 maxItems) returns (uint256 sent)']);
 /** A gateway whose receipts this bot releases and whose queue it flushes late, with its release bookkeeping. */
 interface Gw {
@@ -753,8 +779,9 @@ async function tick() {
   for (let pid = 1n; pid <= count; pid++) {
     if (only && !only.has(pid.toString())) continue;
     const id = noteId(info.key, engine, pid);
-    const s = await adapter.getNote(id);
-    if (!s) continue;
+    const read = await adapter.getNote(id);
+    if (!read) continue;
+    const s = await withIndexedHistory(read);
     const def = await adapter.getDefinition(s.definition);
     if (!def) continue;
     const issuerRole = def.roles.indexOf('Issuer');
@@ -779,25 +806,29 @@ async function tick() {
     const run = async (step: number, fieldName: string, amount: number, assetName: string, label: string) => {
       const asset = def.assets.findIndex((a) => a.name === assetName);
       const token = s.assetTokens[asset] as Address;
-      if (!(await ensure(token, toBase(dec(amount.toFixed(9)), def.assets[asset].decimals)))) return;
+      if (!(await ensure(token, toBase(dec(amount.toFixed(9)), def.assets[asset].decimals)))) return false;
       await adapter.executeStep(wallet as never, id, step, {
         [field(fieldName)]: { kind: 'number', value: dec(amount.toFixed(9)) },
       });
       log(`${id}: ${label} ${amount}`);
+      return true;
     };
     const call = e.nextCall;
     if (call && !call.funded && !miss.has(`${pid}:${call.period}`)) {
       const step = actions.fund.find((f) => f.period === call.period);
-      if (step)
-        // The note's own cash asset (asset 1): USDG on Robinhood Chain, USDC on Base (or tUSD on older demo notes).
-        await run(
-          step.step,
-          'fundAmount',
-          ceil6(call.total - e.escrowCash),
-          def.assets[CASH_ASSET].name,
-          `funded payment ${call.period}:`,
+      const key = `${pid}:${call.period}`;
+      const need = ceil6(call.total - e.escrowCash);
+      const already = fundedHere.get(key) ?? 0;
+      if (step && already + 1e-9 >= call.total) {
+        // This run paid the period in full and the escrow still reads short: do not pay it a second time.
+        log(
+          `${id}: payment ${call.period} already funded by this run (${already}); escrow reads ${e.escrowCash}, not funding again`,
         );
-      else log(`${id}: payment ${call.period}'s funding window has closed`);
+      } else if (step) {
+        // The note's own cash asset (asset 1): USDG on Robinhood Chain, USDC on Base (or tUSD on older demo notes).
+        if (await run(step.step, 'fundAmount', need, def.assets[CASH_ASSET].name, `funded payment ${call.period}:`))
+          fundedHere.set(key, already + need);
+      } else log(`${id}: payment ${call.period}'s funding window has closed`);
     } else if (call && miss.has(`${pid}:${call.period}`)) {
       log(`${id}: leaving payment ${call.period} unfunded (MISS)`);
     }
