@@ -1,0 +1,75 @@
+{
+  "chain": "base-sepolia",
+  "pid": "1",
+  "name": "Demo Worst-of Phoenix on TSLA, NVDA, backed by TSLAx on Solana",
+  "product": {
+    "issuePricePct": 100,
+    "underlyings": [
+      {
+        "symbol": "TSLA",
+        "feed": "0x4A1166a659A55625345e9515b32adECea5547C38",
+        "feedChain": "robinhood-mainnet",
+        "minPrice": 1,
+        "maxPrice": 100000,
+        "staleness": 345600
+      },
+      {
+        "symbol": "NVDA",
+        "feed": "0x379EC4f7C378F34a1B47E4F3cbeBCbAC3E8E9F15",
+        "feedChain": "robinhood-mainnet",
+        "minPrice": 1,
+        "maxPrice": 100000,
+        "staleness": 345600
+      }
+    ],
+    "observations": 3,
+    "productType": "phoenix",
+    "name": "Demo Worst-of Phoenix on TSLA, NVDA, backed by TSLAx on Solana",
+    "couponRatePct": 2.5,
+    "couponBarrierPct": 70,
+    "memory": true,
+    "autocallLevelPct": 100,
+    "autocallFromPeriod": 2,
+    "knockInBarrierPct": 60,
+    "settlement": "cash",
+    "collateralChain": "solana-devnet",
+    "collateral": [
+      {
+        "symbol": "TSLAx",
+        "haircutPct": 60
+      }
+    ],
+    "chain": "base-sepolia"
+  },
+  "definition": "0x6b67a0de52ef4f2530ecfb40dfa32bd8acc1536f0504610fee5629628d7cb0a9",
+  "engine": "0x37184A9D436B9e8F2225cAFd5474E60A5d18FDEb",
+  "fromBlock": "68098383",
+  "cash": "USDC",
+  "collateral": "TSLAx.sol",
+  "collateralChain": "solana-devnet",
+  "ratio": 1,
+  "issuer": {
+    "address": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+    "label": "notes.markets demo issuer (temporary: deployer key)"
+  },
+  "strikeAt": 1796550546,
+  "obsAt": [
+    1796552046,
+    1796553546,
+    1796555046
+  ],
+  "lag": 600,
+  "grace": 600,
+  "pledge": 1,
+  "investors": [
+    {
+      "address": "0xAce907325A6331D1f996D6f8CfA23D353213aA02",
+      "units": 4
+    },
+    {
+      "address": "0x30D8527aa8024fe8C7E74B56425C1a214dBD36d5",
+      "units": 3
+    }
+  ],
+  "unsold": 8
+}

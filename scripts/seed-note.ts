@@ -94,6 +94,8 @@ const STABLE = cashTokenOf(chainKey).token;
 const tusd = usdg ? (CASH_TOKENS[chainKey] as Address) : dep.tokens.tUSD;
 if (!tusd) throw new Error(`no ${usdg ? STABLE : 'tUSD'} on ${chainKey}`);
 const CASH = usdg ? STABLE : 'tUSD';
+/** One whole unit of the cash token: 6 decimals for USDG, USDC and tUSD, 18 for the test USDT on BNB Chain. */
+const CASH_UNIT = 10n ** BigInt(usdg ? cashTokenOf(chainKey).decimals : 6);
 
 const keyFrom = (file: string): Hex => {
   if (!existsSync(file)) execFileSync('bash', ['-c', `umask 077 && cast wallet new --json > ${file}`]);
@@ -215,7 +217,7 @@ console.log(
 );
 // Before anything is started: a note started and not approved cannot be cancelled.
 if (usdg) {
-  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((x, y) => x + y, 0)) * 10n ** 6n;
+  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((x, y) => x + y, 0)) * CASH_UNIT;
   const have = await client.readContract({
     address: tusd,
     abi: erc20,
@@ -224,7 +226,7 @@ if (usdg) {
   });
   if (have < need)
     throw new Error(
-      `the deployer holds ${Number(have) / 1e6} ${STABLE}; this seed needs ${Number(need) / 1e6} (collateral + investors): claim more at ${CASH_FAUCETS[chainKey]}`,
+      `the deployer holds ${Number(have) / Number(CASH_UNIT)} ${STABLE}; this seed needs ${Number(need) / Number(CASH_UNIT)} (collateral + investors): claim more at ${CASH_FAUCETS[chainKey]}`,
     );
 }
 // Both are content-addressed and idempotent: re-running for the same design is a cheap no-op.
@@ -307,7 +309,7 @@ const lag = Number(process.env.LAG ?? Math.floor(every / 4)),
 // before anything is sent: a start that then fails its approval leaves an empty note behind.
 if (lag + grace > every) throw new Error(`LAG + GRACE (${lag + grace}s) must not exceed OBS_EVERY (${every}s)`);
 if (usdg) {
-  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((a, b) => a + b, 0)) * 10n ** 6n;
+  const need = BigInt((xcol ? 0 : pledge) + subs.reduce((a, b) => a + b, 0)) * CASH_UNIT;
   const have = await client.readContract({
     address: tusd,
     abi: erc20,
@@ -316,14 +318,14 @@ if (usdg) {
   });
   if (have < need)
     throw new Error(
-      `the deployer holds ${Number(have) / 1e6} ${STABLE}; this seed needs ${Number(need) / 1e6} (collateral + investors): claim more at ${CASH_FAUCETS[chainKey]}`,
+      `the deployer holds ${Number(have) / Number(CASH_UNIT)} ${STABLE}; this seed needs ${Number(need) / Number(CASH_UNIT)} (collateral + investors): claim more at ${CASH_FAUCETS[chainKey]}`,
     );
 } else {
   await send(deployer, {
     address: tusd,
     abi: erc20,
     functionName: 'mint',
-    args: [deployer.address, BigInt(pledge) * 10n ** 6n],
+    args: [deployer.address, BigInt(pledge) * CASH_UNIT],
   });
 }
 if (xcolReceipt) {
@@ -349,7 +351,7 @@ if (xcolReceipt) {
     address: tusd,
     abi: erc20,
     functionName: 'approve',
-    args: [dep.engine, BigInt(pledge) * 10n ** 6n],
+    args: [dep.engine, BigInt(pledge) * CASH_UNIT],
   });
 const byName: Record<string, EvmInput> = {
   isin: evmInput.text(`XSDEMO${String(now).slice(-6)}`),
@@ -385,7 +387,7 @@ await send(deployer, {
 for (const [i, inv] of investors.entries()) {
   await attestDemo(inv.address, `investor${i + 1}`);
   const units = subs[i];
-  const cash = BigInt(units) * 10n ** 6n; // issue price 100%
+  const cash = BigInt(units) * CASH_UNIT; // issue price 100%
   if ((await client.getBalance({ address: inv.address })) < parseEther('0.0005')) {
     const hash = await walletOf(deployer).sendTransaction({ to: inv.address, value: parseEther('0.001') } as never);
     await client.waitForTransactionReceipt({ hash });

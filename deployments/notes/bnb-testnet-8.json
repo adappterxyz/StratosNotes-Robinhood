@@ -1,0 +1,66 @@
+{
+  "chain": "bnb-testnet",
+  "pid": "8",
+  "name": "Demo Worst-of Phoenix on TSLAB, NVDAB",
+  "product": {
+    "issuePricePct": 100,
+    "underlyings": [
+      {
+        "symbol": "TSLAB",
+        "feed": "0xeace519ebb14fb8404fa6ddd23c3b34abade44aa#933",
+        "feedChain": "binance_smart_chain-mainnet",
+        "minPrice": 36,
+        "maxPrice": 3600,
+        "staleness": 900
+      },
+      {
+        "symbol": "NVDAB",
+        "feed": "0xeace519ebb14fb8404fa6ddd23c3b34abade44aa#934",
+        "feedChain": "binance_smart_chain-mainnet",
+        "minPrice": 14,
+        "maxPrice": 1400,
+        "staleness": 900
+      }
+    ],
+    "observations": 3,
+    "productType": "phoenix",
+    "name": "Demo Worst-of Phoenix on TSLAB, NVDAB",
+    "couponRatePct": 2.5,
+    "couponBarrierPct": 70,
+    "memory": true,
+    "autocallLevelPct": 100,
+    "autocallFromPeriod": 2,
+    "knockInBarrierPct": 60,
+    "settlement": "cash",
+    "chain": "bnb-testnet"
+  },
+  "definition": "0x47b12daad3ff4600b8c46f7e68d0957ffba6d3eac07ef5a10ab6000a932f39f3",
+  "engine": "0x37184A9D436B9e8F2225cAFd5474E60A5d18FDEb",
+  "fromBlock": "146853818",
+  "cash": "USDT",
+  "ratio": 1,
+  "issuer": {
+    "address": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+    "label": "notes.markets demo issuer (temporary: deployer key)"
+  },
+  "strikeAt": 1796542871,
+  "obsAt": [
+    1796543771,
+    1796544671,
+    1796545571
+  ],
+  "lag": 400,
+  "grace": 400,
+  "pledge": 2000,
+  "investors": [
+    {
+      "address": "0xAce907325A6331D1f996D6f8CfA23D353213aA02",
+      "units": 600
+    },
+    {
+      "address": "0x30D8527aa8024fe8C7E74B56425C1a214dBD36d5",
+      "units": 400
+    }
+  ],
+  "unsold": 1000
+}
