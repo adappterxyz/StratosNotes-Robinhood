@@ -485,16 +485,23 @@ async function ensure(token: Address, base: bigint) {
     log(`short of ${token}: ${have} < ${base}`);
     return false;
   }
-  const hash = await wallet.writeContract({
-    address: token,
-    abi: mintAbi,
-    functionName: 'mint',
-    args: [account.address, base - have],
-    chain,
-    account,
-  });
-  await client.waitForTransactionReceipt({ hash });
-  return true;
+  // A real testnet stablecoin (Circle's USDC, Paxos's USDG) cannot be minted by this key: report the shortfall and
+  // carry on with the rest of the pass instead of failing it.
+  try {
+    const hash = await wallet.writeContract({
+      address: token,
+      abi: mintAbi,
+      functionName: 'mint',
+      args: [account.address, base - have],
+      chain,
+      account,
+    });
+    await client.waitForTransactionReceipt({ hash });
+    return true;
+  } catch {
+    log(`short of ${token}: ${have} < ${base}, and this key cannot mint it`);
+    return false;
+  }
 }
 
 const ceil6 = (x: number) => Math.ceil(x * 1e6 - 1e-6) / 1e6;
