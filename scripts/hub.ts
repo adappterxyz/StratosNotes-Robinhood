@@ -11,7 +11,7 @@
  *   npx tsx scripts/hub.ts flush                           send the hub's queued answers
  *   npx tsx scripts/hub.ts owed <pid> <spoke address>      what a holder on the spoke can claim, per asset
  * CHAIN (default base-sepolia) names deployments/<chain>.json; the hub, the spoke's selector and the cash come
- * from deployments/solana/<CLUSTER>.json (default devnet). RPC overrides the chain's; FROM_BLOCK says where the
+ * from deployments/solana/<CLUSTER>.json (default devnet), or the file SOLANA_RECORD names (a fork's own hub). RPC overrides the chain's; FROM_BLOCK says where the
  * note's events start (default: the engine's deployment, slow on a public RPC). The key is ISSUER_KEY_FILE
  * (default .keys/deployer.json), never printed.
  */
@@ -25,7 +25,9 @@ import { hubAbi } from './hub-duties';
 const chainKey = process.env.CHAIN ?? 'base-sepolia';
 const read = <T>(f: string) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')) as T;
 const dep = read<{ engine: Address; lens: Address; chainId: number; block?: number }>(`deployments/${chainKey}.json`);
-const record = read<SolanaDeployment>(`deployments/solana/${process.env.CLUSTER ?? 'devnet'}.json`);
+const record = process.env.SOLANA_RECORD
+  ? (JSON.parse(readFileSync(process.env.SOLANA_RECORD, 'utf8')) as SolanaDeployment)
+  : read<SolanaDeployment>(`deployments/solana/${process.env.CLUSTER ?? 'devnet'}.json`);
 const access = solanaAccessOf(record);
 if (!access || record.home.chain !== chainKey) throw new Error(`no hub for ${chainKey} in the Solana record`);
 const hub = access.home.hub as Address;

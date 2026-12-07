@@ -72,10 +72,11 @@ contract TokenRouter is IRouterClient {
     }
 }
 
+/// The hub, its gateway and a spoke on Solana, with the helpers the hub's suites share.
 /// Investing from a spoke (docs/HUB-AND-SPOKES.md): the hub stands in for the first investor of every product
 /// fixture. Two holders on Solana subscribe through it, with the issuer's float used twice; the note then runs
 /// as in the reference, and what the two can claim adds up to that investor's reference payoff, split by units.
-contract NoteHubTest is ProductsBase {
+abstract contract NoteHubBase is ProductsBase {
     uint64 constant SOL = 16423721717087811551;
     uint256 constant FEE = 0.001 ether;
     bytes32 constant PROGRAM = 0xa1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90;
@@ -91,7 +92,7 @@ contract NoteHubTest is ProductsBase {
     MockRoute downRoute;
     uint256 nonce;
 
-    function setUp() public override {
+    function setUp() public virtual override {
         super.setUp();
         router = new RawRouter(FEE);
         gateway = new HomeGatewayV3(address(router), admin, address(engine), forwarder);
@@ -166,6 +167,9 @@ contract NoteHubTest is ProductsBase {
     function _toFixed(uint256 base, uint8 token) internal view returns (int256) {
         return int256(base) * SCALE / int256(10 ** decimals[token]);
     }
+}
+
+contract NoteHubTest is NoteHubBase {
 
     /// What a spoke message costs the gateway to deliver, per fixture: the spoke sets its CCIP gas limit from
     /// the largest (solana/scripts/access.ts: HOME_GAS).

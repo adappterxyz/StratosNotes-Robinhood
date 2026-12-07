@@ -268,6 +268,39 @@ export const accessNonceOf = (id: string): bigint => BigInt(`0x${id.slice(-16)}`
 export const accessClaimNet = (owed: bigint, routeFee: bigint): bigint | null =>
   owed > routeFee ? owed - routeFee : null;
 
+/**
+ * What the hub owes a holder on another chain in one asset, in the token's base units: what it has counted for them
+ * already (`owed`) plus their share of what the note has paid the hub since. `ledger` is the hub's balance in the
+ * engine (10 decimals). A collateral receipt stays in the engine until each claim, so only what exceeds `held` (the
+ * hub's heldInKind) is new; any other token is withdrawn whole at the next collection.
+ */
+export function accessOwed(o: {
+  owed: bigint;
+  ledger: bigint;
+  decimals: number;
+  units: bigint;
+  hubUnits: bigint;
+  receipt?: boolean;
+  held?: bigint;
+}): bigint {
+  const base =
+    o.ledger <= 0n
+      ? 0n
+      : o.decimals >= 10
+        ? o.ledger * 10n ** BigInt(o.decimals - 10)
+        : o.ledger / 10n ** BigInt(10 - o.decimals);
+  const held = o.receipt ? (o.held ?? 0n) : 0n;
+  const fresh = base > held ? base - held : 0n;
+  return o.owed + (o.hubUnits > 0n ? (fresh * o.units) / o.hubUnits : 0n);
+}
+
+/**
+ * What a claim of a collateral receipt releases: the engine's ledger pays whole multiples of 1e-10, so a token with
+ * more decimals leaves the remainder owed.
+ */
+export const accessReleasable = (owed: bigint, decimals: number): bigint =>
+  decimals > 10 ? owed - (owed % 10n ** BigInt(decimals - 10)) : owed;
+
 /** A served Solana entry (servedSolana) with what investing from that cluster needs, when it is offered. */
 export type ServedSolanaEntry = ServedSolana & { access?: ServedSolanaAccess };
 
@@ -291,6 +324,7 @@ export const NOTE_HUB_ABI = [
   'function holderKey(uint256 pid, uint64 chainSelector, bytes32 holder) pure returns (bytes32)',
   'function owed(uint256 pid, uint64 chainSelector, bytes32 holder, uint256 asset) view returns (uint256)',
   'function paidPerUnit(uint256 pid, uint256 asset) view returns (uint256)',
+  'function heldInKind(uint256 pid, uint256 asset) view returns (uint256)',
   'function routes(uint64 chainSelector, address token) view returns (address)',
   'function replyQueue() view returns (uint256 pending, uint256 head, uint256 queued, uint256 pool, uint256 nextFee)',
   'function gateway() view returns (address)',

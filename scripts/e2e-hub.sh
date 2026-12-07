@@ -11,6 +11,9 @@
 # Nothing is sent to a live chain: Circle's test USDC is written into the fork's storage for the demo issuer.
 #
 #   bash scripts/e2e-hub.sh            # needs anvil, cast; keys in .keys/ (never printed)
+#   IN_KIND=1 bash scripts/e2e-hub.sh  # a note backed by TSLAx locked on Solana that defaults: the hub's holders
+#                                      # claim their share of the collateral in kind. A fresh hub is deployed on the
+#                                      # fork (scripts/deploy-hub.sh), so this also rehearses a hub redeploy.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -50,6 +53,19 @@ echo $! > "$WORK/anvil.pid"
 for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
 HEAD="$(cast block-number --rpc-url "$RPC")"
 [ "$HEAD" -ge "$HUB_BLOCK" ] || { echo "the fork is older than the hub"; exit 1; }
+IN_KIND="${IN_KIND:-0}"
+if [ "$IN_KIND" = "1" ]; then
+  echo "== a fresh hub, gateway and route on the fork"
+  REHEARSAL=1 ANVIL_RPC="$RPC" bash scripts/deploy-hub.sh | sed 's/^/   /'
+  export SOLANA_RECORD="$WORK/solana.json"
+  python3 - "$ROOT/deployments/local/hub/rehearsal.json" "$SOLANA_RECORD" <<'PY'
+import json, sys
+o = json.load(open(sys.argv[1])); r = json.load(open("deployments/solana/devnet.json"))
+r["access"]["home"].update(gateway=o["gateway"], hub=o["hub"], route=o["route"], block=o["block"])
+json.dump(r, open(sys.argv[2], "w"), indent=2)
+PY
+  HUB="$(j "$SOLANA_RECORD" access.home.hub)"
+fi
 echo "== Base Sepolia fork :$PORT at block $HEAD; hub $HUB"
 
 # Circle's USDC keeps balances in mapping slot 9: give the issuer test dollars on the fork only.
@@ -62,8 +78,14 @@ cast rpc anvil_stopImpersonatingAccount "$ISSUER" --rpc-url "$RPC" >/dev/null
 cast rpc anvil_setBalance "$ADDR9" 0x56BC75E2D63100000 --rpc-url "$RPC" >/dev/null
 
 echo "== issue: 30 and 20 units to direct investors, 50 left for Solana"
-RPC="$RPC" CHAIN=base-sepolia DEPLOY_DIR="$WORK" NOTE="${NOTE:-crypto}" SUBS=30,20 UNSOLD=50 \
-  STRIKE_IN="$STRIKE_IN" OBS_EVERY="$OBS_EVERY" npx tsx scripts/seed-note.ts | tail -2
+if [ "$IN_KIND" = "1" ]; then
+  # Backed by the TSLAx.sol receipts the demo issuer holds (a real lock on Solana devnet).
+  RPC="$RPC" CHAIN=base-sepolia DEPLOY_DIR="$WORK" NOTE=equity COLLATERAL=TSLAx PLEDGE="${PLEDGE:-1}" SUBS=30,20 \
+    UNSOLD=50 STRIKE_IN="$STRIKE_IN" OBS_EVERY="$OBS_EVERY" npx tsx scripts/seed-note.ts | tail -2
+else
+  RPC="$RPC" CHAIN=base-sepolia DEPLOY_DIR="$WORK" NOTE="${NOTE:-crypto}" SUBS=30,20 UNSOLD=50 \
+    STRIKE_IN="$STRIKE_IN" OBS_EVERY="$OBS_EVERY" npx tsx scripts/seed-note.ts | tail -2
+fi
 NOTE_JSON="$(ls -t "$WORK"/notes/base-sepolia-*.json | head -1)"
 PID="$(j "$NOTE_JSON" pid)"
 
@@ -77,8 +99,16 @@ hub float "$PID" 20 | sed 's/^/   /'
 echo "== two holders subscribe from Solana"
 RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts subscribe
 
-RPC="$RPC" CHAIN_ID=84532 ENGINE="$ENGINE" LENS="$LENS" FROM_BLOCK="$HEAD" GATEWAY= HUB_FROM_BLOCK="$HEAD" PUSH=0 \
-  ISSUER_KEY_FILE="$ROOT/.keys/deployer.json" PIDS="$PID" INTERVAL=4 npx tsx scripts/issuer-bot.ts >> "$WORK/issuer-bot.log" 2>&1 &
+if [ "$IN_KIND" = "1" ]; then
+  # As live, with the collateral gateways: the bot leaves the first payment unfunded, and after the default pushes
+  # the direct holders' receipts out. It must leave the hub's alone.
+  RPC="$RPC" CHAIN_ID=84532 ENGINE="$ENGINE" LENS="$LENS" FROM_BLOCK="$HEAD" GATEWAY_FROM_BLOCK="$HEAD" HUB="$HUB" \
+    HUB_FROM_BLOCK="$HEAD" PUSH=0 MISS="$PID:1" ISSUER_KEY_FILE="$ROOT/.keys/deployer.json" PIDS="$PID" INTERVAL=4 \
+    npx tsx scripts/issuer-bot.ts >> "$WORK/issuer-bot.log" 2>&1 &
+else
+  RPC="$RPC" CHAIN_ID=84532 ENGINE="$ENGINE" LENS="$LENS" FROM_BLOCK="$HEAD" GATEWAY= HUB_FROM_BLOCK="$HEAD" PUSH=0 \
+    ISSUER_KEY_FILE="$ROOT/.keys/deployer.json" PIDS="$PID" INTERVAL=4 npx tsx scripts/issuer-bot.ts >> "$WORK/issuer-bot.log" 2>&1 &
+fi
 echo $! > "$WORK/issuer-bot.pid"
 for _ in $(seq 1 40); do
   RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts confirmed && break
@@ -103,8 +133,17 @@ for _ in $(seq 1 90); do
   sleep 15
 done
 
-echo "== claims"
-RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts claim
+if [ "$IN_KIND" = "1" ]; then
+  echo "== the default paid the collateral: the bot releases the direct holders' shares"
+  for _ in $(seq 1 30); do grep -q "pushed receipt collateral" "$WORK/issuer-bot.log" && break; sleep 4; done
+  grep -E "pushed receipt collateral|withdrew" "$WORK/issuer-bot.log" | cut -c1-200 | sed 's/^/   /' || true
+  grep -q "pushed receipt collateral" "$WORK/issuer-bot.log" || { echo "FAILED: the bot did not push the receipts"; tail -5 "$WORK/issuer-bot.log"; exit 1; }
+  echo "== claims in kind"
+  RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts in-kind
+else
+  echo "== claims"
+  RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts claim
+fi
 echo "== the sponsor claims what Solana raised"
 hub proceeds "$PID" "$SOL_WALLET" | sed 's/^/   /'
 RPC="$RPC" NOTE_JSON="$NOTE_JSON" npx tsx scripts/e2e/hub.step.ts proceeds

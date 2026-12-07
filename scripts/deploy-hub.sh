@@ -6,6 +6,7 @@
 #
 #   bash scripts/deploy-hub.sh                 # Base Sepolia <-> Solana devnet
 #   REHEARSAL=1 bash scripts/deploy-hub.sh     # the same on an anvil fork; nothing is sent, no record is written
+#   REHEARSAL=1 ANVIL_RPC=http://127.0.0.1:8545 ...   # onto a fork that is already running
 #
 # Needs notes_access deployed on the cluster (solana/scripts/deploy-program.ts): its addresses come from
 # `solana/scripts/access.ts addresses`. After this: `npx tsx scripts/access.ts init <gateway>` in solana/.
@@ -49,10 +50,14 @@ PIDS=()
 cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT
 if [ "$REHEARSAL" = "1" ]; then
-  PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
-  anvil --fork-url "$RPC" --chain-id "$CHAIN_ID" --port "$PORT" --silent & PIDS+=($!)
-  RPC="http://127.0.0.1:$PORT"
-  for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
+  if [ -n "${ANVIL_RPC:-}" ]; then
+    RPC="$ANVIL_RPC" # a fork someone else runs (scripts/e2e-hub.sh): deploy onto it
+  else
+    PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+    anvil --fork-url "$RPC" --chain-id "$CHAIN_ID" --port "$PORT" --silent & PIDS+=($!)
+    RPC="http://127.0.0.1:$PORT"
+    for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
+  fi
   OUT="$WORK/rehearsal.json"
 else
   OUT="$WORK/hub.json"

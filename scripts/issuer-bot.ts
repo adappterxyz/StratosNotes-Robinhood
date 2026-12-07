@@ -338,7 +338,18 @@ if (hub)
   );
 
 /** Holders of a note's units, paged through the lens. */
+/**
+ * A note's holders to push to. Never the hub (investors on other chains): it pays each of them at their own claim,
+ * where they choose how, and counts only what it withdraws itself. Cash pushed to it would not be shared out, and
+ * a receipt pushed to it would be released to the hub's address, not theirs.
+ */
 async function holdersOf(pid: bigint): Promise<readonly Address[]> {
+  const all = await allHoldersOf(pid);
+  const skip = hub?.address.toLowerCase();
+  return skip ? all.filter((a) => a.toLowerCase() !== skip) : all;
+}
+
+async function allHoldersOf(pid: bigint): Promise<readonly Address[]> {
   const out: Address[] = [];
   for (let start = 0n; ; start += 1000n) {
     const [who, , total] = await client.readContract({
@@ -436,9 +447,13 @@ async function pushPayouts(push: Set<string>) {
     const [pid, asset] = key.split(':');
     if (!push.has(pid) || (policy.assets && !policy.assets.has(asset))) continue;
     if (await roundIsReceipt(key)) continue; // receipts: pushReceiptRounds, whatever the cash policy
-    if (policy.min > 0n) {
+    // The engine's own round walks every holder, the hub included: a note sold on other chains is pushed holder
+    // by holder instead, leaving the hub out (holdersOf).
+    const soldThroughHub =
+      !!hub && (await allHoldersOf(BigInt(pid))).some((a) => a.toLowerCase() === hub.address.toLowerCase());
+    if (policy.min > 0n || soldThroughHub) {
       openRounds.delete(key);
-      await pushOwed(BigInt(pid), Number(asset), policy.min, 'paid');
+      await pushOwed(BigInt(pid), Number(asset), policy.min > 0n ? policy.min : 10_000n, 'paid');
       continue;
     }
     let left = 1n;

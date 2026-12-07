@@ -17,7 +17,9 @@ pragma solidity 0.8.24;
 ///         - SUBSCRIBED `account` (an address of the spoke's chain) paid for `amount` units of note `pid`.
 ///         - CLAIM      `account` claims everything note `pid` owes it in the note's asset number `a`:
 ///                      `b` = 0, to itself on the spoke, converted (cash only); otherwise `b` is a home-chain
-///                      address (left-padded) that is paid there, unconverted.
+///                      address (left-padded) that is paid there, unconverted. Collateral locked on another
+///                      chain is paid on that chain instead: to `account` itself when `b` = 0, else to `b`,
+///                      an address of the collateral's chain.
 /// @dev Units cross chains as whole units (one unit = 1e10 in the engine's fixed point, 1e6 note-token base
 ///      units). Ids are made by the sender and applied at most once by the receiver.
 library HubMessages {

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   accessClaimNet,
+  accessOwed,
+  accessReleasable,
   accessHolder,
   accessNonceOf,
   accessPidBytes,
@@ -187,6 +189,22 @@ describe('notes_access accounts', () => {
   it('a claim on Solana pays the amount less the route fee, or nothing it cannot cover', () => {
     expect(accessClaimNet(375_000n, 100_000n)).toBe(275_000n);
     expect(accessClaimNet(100_000n, 100_000n)).toBeNull();
+  });
+
+  it('shares what the note paid the hub since, and counts a receipt only once while it waits in the engine', () => {
+    // Cash (6 decimals): 0.075 counted, and 1/4 of 2.0000000000 still in the engine.
+    expect(accessOwed({ owed: 75_000n, ledger: 20_000_000_000n, decimals: 6, units: 3n, hubUnits: 12n })).toBe(
+      575_000n,
+    );
+    // A receipt (8 decimals): 0.00757295 TSLAx in the engine, none counted yet: all of it is the 3 units' share.
+    const r = { owed: 0n, ledger: 75_729_588n, decimals: 8, units: 3n, hubUnits: 3n, receipt: true };
+    expect(accessOwed(r)).toBe(757_295n);
+    // Once the hub has counted it (heldInKind), it is in `owed` and not added again.
+    expect(accessOwed({ ...r, owed: 757_295n, held: 757_295n })).toBe(757_295n);
+    expect(accessOwed({ ...r, ledger: -5n })).toBe(0n);
+    // 18 decimals: the ledger pays multiples of 1e8 base units.
+    expect(accessReleasable(1_234_567_890_123_456_789n, 18)).toBe(1_234_567_890_100_000_000n);
+    expect(accessReleasable(757_295n, 8)).toBe(757_295n);
   });
 });
 

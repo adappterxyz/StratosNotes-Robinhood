@@ -10,9 +10,12 @@ import { erc20Abi, formatUnits, parseAbi, parseUnits } from 'viem';
 import {
   accessClaimNet,
   accessHolder,
+  accessOwed,
+  accessReleasable,
   accessUnitsLeft,
   NOTE_HUB_ABI,
   solanaToBytes32,
+  XC_CHAINS,
   type AccessInboxEntry,
   type AccessNote,
   type AccessPosition,
@@ -37,7 +40,11 @@ import { useSolanaWallet } from '../crosschain/solanaWallet';
 const hubAbi = parseAbi(NOTE_HUB_ABI);
 const engineLedgerAbi = parseAbi([
   'function balanceOf(uint256 pid, address owner, uint256 asset) view returns (int256)',
+  'function assetTokenOf(uint256 pid, uint256 asset) view returns (address)',
 ]);
+const receiptAbi = parseAbi(['function remoteChainSelector() view returns (uint64)']);
+/** The engine's assets per note: 0 the note, 1 its cash, then deliveries and collateral. */
+const MAX_ASSETS = 8;
 const quoteAbi = parseAbi(['function quoteHubSend(uint64 chainSelector, bytes data) view returns (uint256)']);
 /** Any hub message, for a fee quote: they are all 224 bytes. */
 const ANY_MESSAGE = `0x${'00'.repeat(31)}10${'00'.repeat(192)}` as const;
@@ -128,10 +135,156 @@ function useOwed(homeKey: string, cfg: ServedSolanaAccess, pid: bigint, wallet: 
     ]);
     const units = await home.client.readContract({ address: hub, abi: hubAbi, functionName: 'unitsOf', args: [key] });
     // The engine's ledger has 10 decimals; the home cash has cfg.cashDecimals (USDC: 6).
-    const uncollected = ledger > 0n ? ledger / 10n ** BigInt(10 - cfg.cashDecimals) : 0n;
-    const share = note[8] > 0n ? (uncollected * BigInt(units)) / BigInt(note[8]) : 0n;
-    return { owed: owed + share, units: BigInt(units) };
+    return {
+      owed: accessOwed({ owed, ledger, decimals: cfg.cashDecimals, units: BigInt(units), hubUnits: BigInt(note[8]) }),
+      units: BigInt(units),
+    };
   }, [home, cfg, pid, wallet, tick]);
+}
+
+/** A token the note owes a Solana wallet other than cash: collateral after a default, or a delivered token. */
+type InKind = {
+  asset: number;
+  symbol: string;
+  decimals: number;
+  owed: bigint;
+  /** A collateral receipt: the CCIP selector of the chain its token is locked on (null: a token of the home chain). */
+  lockedOn: bigint | null;
+};
+
+/**
+ * What the hub owes a Solana wallet in every asset but cash. Collateral locked on another chain never leaves it:
+ * the claim releases the holder's share there, so each entry says where its token lives.
+ */
+function useInKind(homeKey: string, cfg: ServedSolanaAccess, pid: bigint, wallet: string | null, tick: number) {
+  const { byKey } = useChains();
+  const home = byKey[homeKey];
+  return usePolled(async () => {
+    if (!home || !wallet) return undefined;
+    const hub = cfg.hub as `0x${string}`;
+    const engine = home.cfg.engine as `0x${string}`;
+    const holder = accessHolder(wallet);
+    const read = home.client.readContract;
+    const [note, key] = await Promise.all([
+      read({ address: hub, abi: hubAbi, functionName: 'notes', args: [pid] }),
+      read({ address: hub, abi: hubAbi, functionName: 'holderKey', args: [pid, BigInt(cfg.selector), holder] }),
+    ]);
+    const units = BigInt(await read({ address: hub, abi: hubAbi, functionName: 'unitsOf', args: [key] }));
+    const out: InKind[] = [];
+    for (let asset = 0; asset < MAX_ASSETS; asset++) {
+      if (asset === note[2] || asset === note[3]) continue;
+      const token = await read({
+        address: engine,
+        abi: engineLedgerAbi,
+        functionName: 'assetTokenOf',
+        args: [pid, BigInt(asset)],
+      }).catch(() => null);
+      if (!token || ZERO.test(token)) continue;
+      const [owed, ledger, symbol, decimals, lockedOn, held] = await Promise.all([
+        read({
+          address: hub,
+          abi: hubAbi,
+          functionName: 'owed',
+          args: [pid, BigInt(cfg.selector), holder, BigInt(asset)],
+        }),
+        read({ address: engine, abi: engineLedgerAbi, functionName: 'balanceOf', args: [pid, hub, BigInt(asset)] }),
+        read({ address: token, abi: erc20Abi, functionName: 'symbol' }),
+        read({ address: token, abi: erc20Abi, functionName: 'decimals' }),
+        // Only a collateral receipt answers this; a hub from before in-kind claims has no heldInKind.
+        read({ address: token, abi: receiptAbi, functionName: 'remoteChainSelector' }).catch(() => null),
+        read({ address: hub, abi: hubAbi, functionName: 'heldInKind', args: [pid, BigInt(asset)] }).catch(() => 0n),
+      ]);
+      const total = accessOwed({
+        owed,
+        ledger,
+        decimals,
+        units,
+        hubUnits: BigInt(note[8]),
+        receipt: lockedOn !== null,
+        held,
+      });
+      if (total > 0n) out.push({ asset, symbol, decimals, owed: total, lockedOn });
+    }
+    return out;
+  }, [home, cfg, pid, wallet, tick]);
+}
+
+/** One token owed in kind, with the choice of where it is paid: made here, at the claim. */
+function InKindClaim({
+  cfg,
+  item,
+  homeName,
+  busy,
+  onClaim,
+}: {
+  cfg: ServedSolanaAccess;
+  item: InKind;
+  homeName: string;
+  busy: boolean;
+  onClaim: (item: InKind, to: string | undefined, where: string) => void;
+}) {
+  const { byKey } = useChains();
+  const [addr, setAddr] = useState('');
+  const onSolana = item.lockedOn !== null && item.lockedOn === BigInt(cfg.selector);
+  const xc = item.lockedOn === null ? null : Object.values(XC_CHAINS).find((c) => BigInt(c.selector) === item.lockedOn);
+  // Where an address is needed: the chain the token is locked on, or the note's own chain for a token that lives there.
+  const there =
+    item.lockedOn === null ? homeName : xc ? (byKey[xc.chain]?.cfg.name ?? xc.chain) : 'the chain it is locked on';
+  const pays = item.lockedOn === null ? item.owed : accessReleasable(item.owed, item.decimals);
+  const amount = `${formatUnits(pays, item.decimals)} ${item.symbol.replace(/\.[a-z]+$/, '')}`;
+  return (
+    <div className="stack" data-solana-in-kind={item.asset}>
+      <div className="youpay">
+        <div>
+          <span className="label">Owed in kind</span>
+          <span className="v">{amount}</span>
+        </div>
+        <div>
+          <span className="label">Held on</span>
+          <span className="v">{onSolana ? 'Solana' : there}</span>
+        </div>
+      </div>
+      {pays === 0n ? (
+        <p className="xs muted m-0">Too small to pay out yet.</p>
+      ) : onSolana ? (
+        <>
+          <button
+            className="btn primary"
+            onClick={() => onClaim(item, undefined, 'this Solana wallet')}
+            disabled={busy}
+          >
+            Receive {amount} in this Solana wallet
+          </button>
+          <p className="xs muted m-0">
+            The token is locked on Solana and is released from the vault there to this wallet: no fee, about an hour.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="xs muted m-0">
+            {item.lockedOn === null
+              ? `This token lives on ${there}. Name the address there that receives it:`
+              : `This token is locked on ${there} and is released there. Name the address on ${there} that receives it:`}
+          </p>
+          <div className="row gap-8 flex-wrap">
+            <input
+              aria-label={`An address on ${there}`}
+              placeholder="0x…"
+              value={addr}
+              onChange={(e) => setAddr(e.target.value.trim())}
+            />
+            <button
+              className="btn"
+              onClick={() => onClaim(item, addr, `${short(addr)} on ${there}`)}
+              disabled={busy || !/^0x[0-9a-fA-F]{40}$/.test(addr)}
+            >
+              Send {amount} there
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -161,6 +314,7 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
   const inbox = usePolled<AccessInboxEntry[]>(() => (cfg ? accessInbox(cfg) : Promise.resolve([])), [cfg, tick]);
   const position = mine?.positions.find((p) => p.pid === pid);
   const owed = useOwed(homeKey, cfg ?? ({} as ServedSolanaAccess), pid, cfg && position ? sol.address : null, tick);
+  const inKind = useInKind(homeKey, cfg ?? ({} as ServedSolanaAccess), pid, cfg && position ? sol.address : null, tick);
 
   if (!cfg || !note || note.cap === 0n) return null;
   const now = Math.floor(Date.now() / 1000);
@@ -204,6 +358,15 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
         text: home
           ? `Claim sent. ${homeName} pays ${short(home)} in full when the message arrives: about 30 minutes.`
           : `Claim sent. The payment arrives in this wallet on Solana in about an hour, less the ${cashText(cfg, routeFee)} transfer fee.`,
+        link: accessTxLink(cfg, sig),
+      };
+    });
+  const claimInKind = (item: InKind, to: string | undefined, where: string) =>
+    act(`claim-${item.asset}`, async () => {
+      if (!sol.provider) throw new Error('Connect a Solana wallet first.');
+      const sig = await claimFromSolana(cfg, sol.provider, pid, item.asset, to);
+      return {
+        text: `Claim sent. ${item.symbol.replace(/\.[a-z]+$/, '')} is paid to ${where} once ${homeName} has the message: about an hour.`,
         link: accessTxLink(cfg, sig),
       };
     });
@@ -335,6 +498,16 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
               </div>
             </>
           )}
+          {(inKind ?? []).map((item) => (
+            <InKindClaim
+              key={item.asset}
+              cfg={cfg}
+              item={item}
+              homeName={homeName}
+              busy={!!state.busy}
+              onClaim={claimInKind}
+            />
+          ))}
         </div>
       )}
       <StatusLine state={state} />

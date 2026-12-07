@@ -17,6 +17,17 @@ interface IHubGateway {
     function hubSend(uint64 chainSelector, bytes calldata data) external payable returns (bytes32 messageId);
 }
 
+/// @notice What the hub reads from a collateral receipt (RemoteReceiptV3): its gateway and the chain it is locked on.
+interface ICollateralReceipt {
+    function gateway() external view returns (address);
+    function remoteChainSelector() external view returns (uint64);
+}
+
+/// @notice What the hub needs from a receipt's gateway: where its own releases are paid.
+interface IReleaseDesk {
+    function setReleaseAddress(uint64 chainSelector, bytes32 dest) external;
+}
+
 /// @title NoteHub
 /// @notice The home-chain side of a note opened to other chains (docs/HUB-AND-SPOKES.md). Investors on a spoke pay
 ///         there, in the spoke's currency; the hub holds their units at home, collects what the note pays on
@@ -36,6 +47,11 @@ interface IHubGateway {
 ///           `collect` withdraws them; each spoke holder's share is units x the per-unit total since they last
 ///           claimed, for every asset the note pays.
 ///         - A claim at home always works: it needs no route and costs no fee.
+///         - Collateral locked on another chain (a receipt) is paid in kind, at the claim: a receipt burns when it
+///           leaves the engine and the vault pays the real token to whoever it left to, so the hub never withdraws
+///           receipts for everyone. It counts them where they are, in the engine, and at each claim withdraws
+///           that holder's share with the release addressed to the holder: their own address when the collateral
+///           is on their chain, or an address on the collateral's chain they name in the claim.
 ///         - Answers to a spoke (CONFIRMED) are queued and sent by `flush`, paid from the hub's native balance:
 ///           the gateway cannot send while it is delivering a message.
 /// @dev Trust: messages are accepted only from the gateway, which accepts them only from the spoke's registered
@@ -101,6 +117,8 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
     mapping(uint256 pid => mapping(uint256 asset => uint256)) public paidPerUnit;
     mapping(bytes32 key => mapping(uint256 asset => uint256)) internal _seen;
     mapping(bytes32 key => mapping(uint256 asset => uint256)) internal _carried;
+    /// @notice Receipts (base units) shared among the units and still in the engine, waiting for their claims.
+    mapping(uint256 pid => mapping(uint256 asset => uint256)) public heldInKind;
     /// @notice Who converts a home token for holders on a chain (0: nobody; claims there are paid at home only).
     mapping(uint64 chainSelector => mapping(address token => IConversionRoute)) public routes;
 
@@ -389,6 +407,17 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
         // forge-lint: disable-next-line(unsafe-typecast) bal > 0
         uint256 base = decimals >= 10 ? uint256(bal) * 10 ** (decimals - 10) : uint256(bal) / 10 ** (10 - decimals);
         if (base == 0) return;
+        (address desk,) = _receiptOf(token);
+        if (desk != address(0)) {
+            // A receipt stays in the engine until each holder claims: share what is new since the last count.
+            uint256 held = heldInKind[pid][asset];
+            if (base <= held) return;
+            heldInKind[pid][asset] = base;
+            uint256 perUnit = paidPerUnit[pid][asset] + (base - held) * MAG / n.units;
+            paidPerUnit[pid][asset] = perUnit;
+            emit Collected(pid, asset, base - held, perUnit);
+            return;
+        }
         uint256 before = IERC20(token).balanceOf(address(this));
         // forge-lint: disable-next-line(unsafe-typecast) asset < 8
         engine.withdraw(pid, uint8(asset), base);
@@ -440,7 +469,20 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
             // Paid first on the books, undone if the payment cannot be made: the claim then stays owed, and a
             // new claim (to a home address, which needs no route) collects it.
             _carried[key][asset] = 0;
-            if (atHome) {
+            (address desk, uint64 lockedOn) = _receiptOf(token);
+            if (desk != address(0)) {
+                // In kind: released on the collateral's chain, to the address named or to the holder itself.
+                bytes32 dest = atHome ? bytes32(m.b) : m.account;
+                uint256 pay = _exact(token, amount);
+                if (pay != 0) {
+                    try this.releaseInKind(m.pid, asset, desk, lockedOn, dest, pay) {
+                        heldInKind[m.pid][asset] -= pay;
+                        _carried[key][asset] = amount - pay;
+                        emit ClaimPaid(id, m.pid, chainSelector, m.account, asset, pay, 0, dest, false);
+                        return;
+                    } catch {}
+                }
+            } else if (atHome) {
                 if (m.b >> 160 == 0) {
                     // forge-lint: disable-next-line(unsafe-typecast) checked: 160 bits
                     try this.payAtHome(token, address(uint160(m.b)), amount) {
@@ -470,6 +512,39 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
     }
 
     /// @dev The hub calling itself, so a token that refuses the recipient does not fail the message.
+    /// @dev The hub calling itself: withdraw `amount` of a receipt asset with its release addressed to `dest`.
+    ///      The address is the hub's only for this withdrawal (the engine is locked while it runs, so nothing
+    ///      else can leave to the hub in between) and is cleared after it.
+    function releaseInKind(uint256 pid, uint256 asset, address desk, uint64 lockedOn, bytes32 dest, uint256 amount)
+        external
+    {
+        if (msg.sender != address(this)) revert OnlySelf();
+        if (dest == bytes32(0)) revert BadInputs();
+        IReleaseDesk(desk).setReleaseAddress(lockedOn, dest);
+        // forge-lint: disable-next-line(unsafe-typecast) asset < 8
+        engine.withdraw(pid, uint8(asset), amount);
+        IReleaseDesk(desk).setReleaseAddress(lockedOn, bytes32(0));
+    }
+
+    /// @dev The receipt's gateway and chain, or zero for any other token (it does not answer, or not in a word).
+    function _receiptOf(address token) internal view returns (address desk, uint64 lockedOn) {
+        (bool ok, bytes memory out) = token.staticcall(abi.encodeCall(ICollateralReceipt.gateway, ()));
+        if (!ok || out.length != 32) return (address(0), 0);
+        uint256 g = abi.decode(out, (uint256));
+        (ok, out) = token.staticcall(abi.encodeCall(ICollateralReceipt.remoteChainSelector, ()));
+        if (!ok || out.length != 32) return (address(0), 0);
+        uint256 c = abi.decode(out, (uint256));
+        if (g == 0 || g >> 160 != 0 || c == 0 || c >> 64 != 0) return (address(0), 0);
+        // forge-lint: disable-next-line(unsafe-typecast) checked above
+        return (address(uint160(g)), uint64(c));
+    }
+
+    /// @dev The most of `amount` the engine's 10-decimal ledger pays exactly (all of it up to 10 decimals).
+    function _exact(address token, uint256 amount) internal view returns (uint256) {
+        uint256 decimals = IERC20Metadata(token).decimals();
+        return decimals > 10 ? amount - amount % 10 ** (decimals - 10) : amount;
+    }
+
     function payAtHome(address token, address to, uint256 amount) external {
         if (msg.sender != address(this)) revert OnlySelf();
         if (to == address(0) || to == address(this)) revert BadInputs();

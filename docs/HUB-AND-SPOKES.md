@@ -112,11 +112,31 @@ Built, tested and deployed on Base Sepolia (2026-12-04): `NoteHub.sol`, `HubMess
 product fixtures with the first investor replaced by two holders on a spoke, and their claims add up to that
 investor's reference payoff. On Solana: the `notes_access` program ([SOLANA.md](SOLANA.md), part 2).
 
+## Payouts in kind: decided at the claim
+
+Payment is on a claim basis: nothing is sent to a holder on a spoke until they claim, and where it goes is chosen
+then, in the app (decided 2026-12-06). Cash is paid on the holder's chain through the route, or to a home address.
+A token that is not cash (collateral after a default, a delivered token) is paid in kind:
+
+- **A token of the home chain** goes to a home-chain address the holder names.
+- **Collateral locked on another chain** never leaves that chain. Its receipt burns the moment it leaves the
+  engine, and the vault pays whoever it left to, so the hub does not withdraw receipts for everyone: it counts them
+  where they are (`heldInKind`) and, at each claim, withdraws that holder's share with the release addressed to
+  them. With no address in the claim that is the holder's own address, which works when the collateral is on their
+  chain (TSLAx locked on Solana, claimed from Solana: it arrives in the same wallet). Otherwise the claim names an
+  address on the collateral's chain. A claim that cannot be released (an address that chain cannot pay) stays owed.
+- **Nobody pushes to the hub.** The issuer bot leaves the hub out of every push. The engine's push is open to
+  anyone, though: receipts pushed to the hub are released to the hub's own address (parked, for Solana) and are
+  lost to its holders, and cash pushed to it is not shared out. Before mainnet the gateway should let an account
+  refuse releases it did not ask for, and the hub should count pushed cash.
+
+Found on the first live run (Base Sepolia note 1, 2026-12-06): the note defaulted, the bot pushed the hub's share
+of the TSLAx receipts like any holder's, and it parked at the gateway under the hub's address.
+
 ## What is not designed yet
 
-- **Default.** On a default the collateral is owed to holders. The hub collects it like any payout and a spoke
-  holder claims their share to a home-chain address they name (built). Collateral that is a receipt for an asset
-  locked on another chain is then redeemed from there as today. Converting it to cash at the claim is open.
+- **Selling collateral for cash at the claim.** A default pays holders the collateral itself (below); a holder who
+  wants cash sells it themselves.
 - **A message that never comes back.** A subscription's money waits on the spoke for the hub's answer; the hub's
   answers are sent by anyone who pays their fee. There is no timeout that refunds without an answer.
 - **The platform fee** is taken from proceeds; with proceeds on several chains it is taken on each.
