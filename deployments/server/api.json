@@ -317,6 +317,7 @@
           "sender": "FFBEob3qfC84qx6Eh31HnfAHcHSPJbNNUnXYfoieH36r",
           "gateway": "0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d",
           "homeSelector": "10344971235874465080",
+          "faucet": "EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF",
           "tokens": {
             "TSLAx": {
               "mint": "4SvdB6QW7USiEsgwed8VKAxhJBarKk4SzQmnyUWkLR3V",
@@ -324,7 +325,8 @@
               "tokenConfig": "74f3jy8w8Wrvc1uB2zuFWucQQWzi4pDfvx6j8W2eLHLc",
               "vaultToken": "AAvW2575XpgWdNd8uistiQsnGFaXkt3vJPiRY6ksmw7J",
               "receipt": "0xB16AbeF9Ed13eBb1048Bf5370603F49774F1cE43",
-              "receiptSymbol": "TSLAx.sol"
+              "receiptSymbol": "TSLAx.sol",
+              "testCopy": true
             }
           },
           "access": {

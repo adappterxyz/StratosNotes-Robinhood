@@ -13,6 +13,7 @@
     "sender": "FFBEob3qfC84qx6Eh31HnfAHcHSPJbNNUnXYfoieH36r",
     "senderBytes32": "0xd3a5530d79ea13d469727ed22a544ea7128982ca1e445ac8a330220f0b1acd8b",
     "upgradeAuthority": "EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF",
+    "faucet": "EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF",
     "deployTx": "3mjwEWezRXmtJN8r2tCxCsevC9kyBkkeRnJt1Sjr4wmiRexSRCWwHwjP44Xjd2hbTWuox94HRBYR43o3CR4StUBH",
     "initTx": "4ChSU9ecmAJsmxJQRhcJeJ27wXhdybS75qe1L6mvFKk7idXKfgutVfMcWvEQihdMJv6mnQRdqVeUHVM5NbjVJqMT",
     "build": "SBPF v3 (cargo build-sbf --arch v3 --tools-version v1.54), 337208 bytes"

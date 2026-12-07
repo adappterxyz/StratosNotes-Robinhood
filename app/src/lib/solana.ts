@@ -13,6 +13,8 @@ import {
   TOKEN_2022_PROGRAM,
   type ServedSolana,
   type SolanaInboxEntry,
+  faucetMemo,
+  SOLANA_MEMO_PROGRAM,
 } from '@sn/core';
 
 export const web3 = () => import('@solana/web3.js');
@@ -200,6 +202,25 @@ export async function solanaBalances(
     tokens[s] = d && d.length >= 72 ? new DataView(d.buffer, d.byteOffset, d.length).getBigUint64(64, true) : 0n;
   });
   return { lamports: BigInt(accounts[0]?.lamports ?? 0), tokens };
+}
+
+/**
+ * Ask the cluster's faucet for test copies of `symbol` (test clusters only): 1 lamport to the faucet's address with
+ * a memo naming the token. The faucet's bot mints them to this wallet within about a minute, once a day.
+ */
+export async function requestTestTokens(cfg: ServedSolana, wallet: SolanaProvider, symbol: string): Promise<string> {
+  if (!wallet.publicKey) throw new Error('Connect a Solana wallet first.');
+  if (!cfg.faucet || !cfg.tokens[symbol]?.testCopy) throw new Error(`There is no faucet for ${symbol} here.`);
+  const { w, conn } = await connOf(cfg.rpc);
+  const me = new w.PublicKey(wallet.publicKey.toBase58());
+  return signAndSend(w, conn, wallet, [
+    w.SystemProgram.transfer({ fromPubkey: me, toPubkey: new w.PublicKey(cfg.faucet), lamports: 1 }),
+    new w.TransactionInstruction({
+      programId: new w.PublicKey(SOLANA_MEMO_PROGRAM),
+      keys: [],
+      data: new TextEncoder().encode(faucetMemo(symbol)) as never,
+    }),
+  ]);
 }
 
 /** Releases the vault has received from the gateway (paid out or waiting), newest slot last. */

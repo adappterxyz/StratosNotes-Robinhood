@@ -155,6 +155,37 @@ export const solanaReceiptsOn = (sols: readonly SolanaDeployment[], key: string)
       .flatMap((s) => Object.values(s.tokens).map((t) => [t.receiptSymbol, t.receipt])),
   );
 
+// --- The devnet faucet for test copies ---------------------------------------------------------------------------
+
+/**
+ * A request to the faucet for test copies (solana/scripts/faucet.ts) is one transaction: a system transfer of 1
+ * lamport to the faucet's address by the wallet that pays for the transaction, with this memo naming the token.
+ */
+export const SOLANA_MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+export const SOLANA_SYSTEM_PROGRAM = '11111111111111111111111111111111';
+export const faucetMemo = (symbol: string) => `notes.markets faucet ${symbol}`;
+const FAUCET_MEMO = /^notes\.markets faucet ([A-Za-z0-9]{1,12})$/;
+
+/** The wallet and token a parsed transaction asks the faucet for, or null when it is not a request. */
+export function faucetRequestOf(tx: {
+  feePayer: string;
+  faucet: string;
+  instructions: ReadonlyArray<{ program: string; parsed?: unknown }>;
+}): { wallet: string; symbol: string } | null {
+  let symbol: string | null = null;
+  let paid = false;
+  for (const ix of tx.instructions) {
+    if (ix.program === SOLANA_MEMO_PROGRAM && typeof ix.parsed === 'string') {
+      const m = FAUCET_MEMO.exec(ix.parsed);
+      if (m) symbol = m[1];
+    } else if (ix.program === SOLANA_SYSTEM_PROGRAM && ix.parsed && typeof ix.parsed === 'object') {
+      const p = ix.parsed as { type?: string; info?: { source?: string; destination?: string } };
+      if (p.type === 'transfer' && p.info?.destination === tx.faucet && p.info.source === tx.feePayer) paid = true;
+    }
+  }
+  return symbol && paid && tx.feePayer && tx.feePayer !== tx.faucet ? { wallet: tx.feePayer, symbol } : null;
+}
+
 /** What the app gets as `solana` for the home chain `key`: one entry per cluster open to it (none: empty). */
 export function servedSolana(sols: readonly SolanaDeployment[], key: string) {
   return sols
@@ -171,6 +202,8 @@ export function servedSolana(sols: readonly SolanaDeployment[], key: string) {
       sender: s.solana.sender,
       gateway: s.home.gateway,
       homeSelector: s.home.selector,
+      /** Test clusters: the address that gives test copies of the tokens to a wallet that asks (faucetMemo). */
+      ...(typeof s.solana.faucet === 'string' ? { faucet: s.solana.faucet } : {}),
       tokens: Object.fromEntries(
         Object.entries(s.tokens).map(([sym, t]) => [
           sym,
@@ -181,6 +214,7 @@ export function servedSolana(sols: readonly SolanaDeployment[], key: string) {
             vaultToken: t.vaultToken,
             receipt: t.receipt,
             receiptSymbol: t.receiptSymbol,
+            ...(t.testCopy ? { testCopy: true } : {}),
           },
         ]),
       ),

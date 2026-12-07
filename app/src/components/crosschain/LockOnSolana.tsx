@@ -3,7 +3,7 @@ import { ExternalLink, Lock } from 'lucide-react';
 import { erc20Abi, formatUnits, parseUnits } from 'viem';
 import { useAddress, useChains } from '../../lib/chains';
 import { errText } from '../../lib/format';
-import { lockOnSolana, solanaBalances, solanaTxLink } from '../../lib/solana';
+import { lockOnSolana, requestTestTokens, solanaBalances, solanaTxLink } from '../../lib/solana';
 import { CcipStatus } from './CcipStatus';
 import { SolanaReturns } from './SolanaReturns';
 import { SolanaWalletRow } from './SolanaWalletRow';
@@ -83,6 +83,22 @@ export function LockOnSolana({
 
   if (!cfg || !found || !home) return null;
   const t = cfg.tokens[pick];
+  const getTest = async () => {
+    if (!t || !sol.provider) return;
+    setState({ busy: true, text: `Confirm in your Solana wallet: ask the faucet for test ${pick}…` });
+    try {
+      const tx = await requestTestTokens(cfg, sol.provider, pick);
+      setState({
+        busy: false,
+        text: `Asked. Test ${pick} arrives in this Solana wallet within about a minute (once a day per wallet).`,
+        tx,
+      });
+      // The faucet's bot answers on its next pass: read the balance again as it lands.
+      for (const ms of [20_000, 45_000, 90_000]) setTimeout(() => setTick((x) => x + 1), ms);
+    } catch (e) {
+      setState({ busy: false, text: errText(e), bad: true });
+    }
+  };
   const lock = async () => {
     if (!t || !sol.provider || !address) return;
     setState({ busy: true, text: `Confirm in your Solana wallet: lock ${amount} ${pick}…` });
@@ -121,6 +137,16 @@ export function LockOnSolana({
             : 'reading balances…'}
         </span>
       </SolanaWalletRow>
+      {cfg.faucet && t?.testCopy && sol.provider && (
+        <div className="row gap-8 flex-wrap">
+          <button className="btn" onClick={getTest} disabled={state.busy} data-solana-faucet>
+            Get test {pick}
+          </button>
+          <span className="xs muted">
+            Free test tokens for this wallet, once a day. Needs a little devnet SOL for the request.
+          </span>
+        </div>
+      )}
       <div className="row gap-8 flex-wrap">
         {syms.length > 1 && (
           <label className="field" htmlFor="sol-token">

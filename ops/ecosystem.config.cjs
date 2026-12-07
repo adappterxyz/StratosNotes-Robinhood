@@ -76,11 +76,33 @@ const solanaAccess =
       }]
     : [];
 
+// The devnet faucet for the test copies of xStocks (solana/scripts/faucet.ts): mints to a wallet that asks on-chain.
+// The key is the test copies' mint authority; started only when the record names it as the faucet.
+const hasFaucet = (() => {
+  try {
+    return !!JSON.parse(fs.readFileSync(path.join(root, 'deployments/solana/devnet.json'), 'utf8')).solana.faucet;
+  } catch {
+    return false;
+  }
+})();
+const solanaFaucet =
+  hasFaucet && fs.existsSync(solanaKey)
+    ? [{
+        name: 'sn-rh-solana-faucet',
+        cwd: path.join(root, 'solana'),
+        script: 'npx',
+        args: 'tsx scripts/faucet.ts',
+        env: { SOLANA_KEY: solanaKey, INTERVAL: '20' },
+        restart_delay: 10000,
+      }]
+    : [];
+
 module.exports = {
   apps: [
     ...issuerBots,
     ...solanaSettler,
     ...solanaAccess,
+    ...solanaFaucet,
     // The indexer and the API run in the notes.markets Worker on Cloudflare D1 (services/edge); nothing to run here.
     {
       name: 'sn-rh-keeper',

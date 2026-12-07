@@ -73,6 +73,7 @@ npx tsx scripts/vault.ts addresses             # the values for HomeGatewayV3.se
 npx tsx scripts/vault.ts init <gateway>        # home chain: Base Sepolia
 npx tsx scripts/vault.ts mint TSLAx            # a Token-2022 test copy, allowed in the vault, 100 minted to you
 npx tsx scripts/vault.ts give <mint> <wallet> 10   # test tokens for someone trying the app
+npx tsx scripts/faucet.ts                           # the public faucet: mints to any wallet that asks on-chain (docs/SOLANA.md)
 npx tsx scripts/vault.ts lock <mint> <amount> <evm beneficiary>
 npx tsx scripts/vault.ts inbox                 # releases received from the gateway
 npx tsx scripts/vault.ts settle <index>        # pay one out

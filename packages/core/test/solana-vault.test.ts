@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  faucetMemo,
+  faucetRequestOf,
+  SOLANA_MEMO_PROGRAM,
+  SOLANA_SYSTEM_PROGRAM,
   base64Bytes,
   checkSolanaDeployment,
   CRE_CHAIN_NAMES,
@@ -100,7 +104,12 @@ describe('what is served and what the keeper is given', () => {
       vaultToken: d.tokens.TSLAx.vaultToken,
       receipt: d.tokens.TSLAx.receipt,
       receiptSymbol: 'TSLAx.sol',
+      testCopy: true,
     });
+    // Devnet: the faucet for the test copy is served; a record without one serves none.
+    expect(s.faucet).toBe(d.solana.faucet);
+    const { faucet: _f, ...noFaucet } = d.solana;
+    expect(servedSolana([{ ...d, solana: noFaucet }], 'base-sepolia')[0]).not.toHaveProperty('faucet');
   });
 
   it("adds the Solana gateway to the keeper's flush list and one vault check per receipt", () => {
@@ -203,5 +212,43 @@ describe('reading the vault over Solana JSON-RPC', () => {
       },
     ]);
     expect(decodeSolanaInbox(new Uint8Array(4))).toEqual([]);
+  });
+});
+
+describe('the devnet faucet request', () => {
+  const faucet = 'EqefR6GMNddodeUbRhrZ72fAKDDbUcrbR1VJTNQrkCSF';
+  const wallet = '9vctUgYTPtEigVq4ujM2eMvmRE58HhYQE7PwpRV57u91';
+  const pay = (source: string, destination: string) => ({
+    program: SOLANA_SYSTEM_PROGRAM,
+    parsed: { type: 'transfer', info: { source, destination, lamports: 1 } },
+  });
+  const memo = (text: string) => ({ program: SOLANA_MEMO_PROGRAM, parsed: text });
+  it('is a transfer to the faucet by the paying wallet, with the memo naming the token', () => {
+    expect(faucetMemo('TSLAx')).toBe('notes.markets faucet TSLAx');
+    const tx = { feePayer: wallet, faucet, instructions: [pay(wallet, faucet), memo(faucetMemo('TSLAx'))] };
+    expect(faucetRequestOf(tx)).toEqual({ wallet, symbol: 'TSLAx' });
+    // Order does not matter; other instructions (a compute budget) are ignored.
+    expect(
+      faucetRequestOf({
+        ...tx,
+        instructions: [{ program: 'ComputeBudget111111111111111111111111111111' }, ...tx.instructions.reverse()],
+      }),
+    ).toEqual({ wallet, symbol: 'TSLAx' });
+  });
+  it('is nothing else', () => {
+    const ask = memo(faucetMemo('TSLAx'));
+    expect(faucetRequestOf({ feePayer: wallet, faucet, instructions: [ask] })).toBeNull(); // no transfer
+    expect(faucetRequestOf({ feePayer: wallet, faucet, instructions: [pay(wallet, faucet)] })).toBeNull(); // no memo
+    expect(faucetRequestOf({ feePayer: wallet, faucet, instructions: [pay(wallet, wallet), ask] })).toBeNull();
+    // Someone else's transfer in a transaction this wallet only pays for names nobody.
+    expect(faucetRequestOf({ feePayer: wallet, faucet, instructions: [pay(faucet, faucet), ask] })).toBeNull();
+    expect(faucetRequestOf({ feePayer: faucet, faucet, instructions: [pay(faucet, faucet), ask] })).toBeNull();
+    for (const text of [
+      'notes.markets faucet',
+      'notes.markets faucet TSLAx now',
+      'faucet TSLAx',
+      'notes.markets faucet T$',
+    ])
+      expect(faucetRequestOf({ feePayer: wallet, faucet, instructions: [pay(wallet, faucet), memo(text)] })).toBeNull();
   });
 });
