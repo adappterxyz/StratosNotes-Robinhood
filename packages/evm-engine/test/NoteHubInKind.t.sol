@@ -113,7 +113,9 @@ contract NoteHubInKindTest is NoteHubBase {
                 assertEq(desk.parked(address(t), address(hub)), 0, "nothing parked for the hub");
                 uint256 owedA = hub.owed(pid, SOL, ALICE, a);
                 uint256 owedB = hub.owed(pid, SOL, BOB, a);
-                assertApproxEqAbs(_toFixed(owedA + owedB, f.tokenOf[a]), f.expected[0][a], uint256(TOLERANCE) + 4e4, what);
+                assertApproxEqAbs(
+                    _toFixed(owedA + owedB, f.tokenOf[a]), f.expected[0][a], uint256(TOLERANCE) + 4e4, what
+                );
                 assertApproxEqAbs(owedA * units, (owedA + owedB) * (units * 2 / 3), units, "split by units");
                 assertGe(hub.heldInKind(pid, a), owedA + owedB, "held in the engine for the claims");
                 // What the ledger cannot pay exactly (a token with more than 10 decimals) stays owed.

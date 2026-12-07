@@ -170,7 +170,6 @@ abstract contract NoteHubBase is ProductsBase {
 }
 
 contract NoteHubTest is NoteHubBase {
-
     /// What a spoke message costs the gateway to deliver, per fixture: the spoke sets its CCIP gas limit from
     /// the largest (solana/scripts/access.ts: HOME_GAS).
     function test_gasOfASubscriptionFromASpoke() public {
