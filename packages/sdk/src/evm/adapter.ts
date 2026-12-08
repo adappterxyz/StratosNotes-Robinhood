@@ -153,7 +153,15 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     return this.defs.get(key)!;
   }
 
-  async getNote(id: NoteId): Promise<NoteState | null> {
+  /**
+   * A note's state read from the chain. `history: false` skips the event scans (every past holder, the reports and
+   * the milestones) and reads the current state only: what a step needs before it is sent. The scans run from the
+   * engine's deployment block, which on a public RPC is hundreds of rate-limited requests, far too slow to sit
+   * between a click and the wallet prompt.
+   */
+  async getNote(id: NoteId, opts: { history?: boolean } = {}): Promise<NoteState | null> {
+    const scan: EvmAdapter['logsSinceDeploy'] =
+      opts.history === false ? async () => [] : (get) => this.logsSinceDeploy(get);
     const pid = this.pidOf(id);
     const e = { address: this.dep.engine, abi: flowEngineAbi } as const;
     const proc = await this.client.readContract({ ...e, functionName: 'processOf', args: [pid] });
@@ -162,7 +170,7 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     if (!def) return null;
     const tokens = await this.client.readContract({ ...e, functionName: 'tokensOf', args: [pid] });
     // Every account the note has had: from its HoldingChanged logs (units and cash alike).
-    const changed = await this.logsSinceDeploy((fromBlock, toBlock) =>
+    const changed = await scan((fromBlock, toBlock) =>
       this.client.getContractEvents({ ...e, eventName: 'HoldingChanged', args: { pid }, fromBlock, toBlock }),
     );
     const roles = await Promise.all(
@@ -197,11 +205,11 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
       }
     }
     const fallback = (await this.client.readContract({ ...e, functionName: 'fallbackReporter' })).toLowerCase();
-    const reports = await this.logsSinceDeploy((fromBlock, toBlock) =>
+    const reports = await scan((fromBlock, toBlock) =>
       this.client.getContractEvents({ ...e, eventName: 'ReportProcessed', args: { pid }, fromBlock, toBlock }),
     );
     // Economic milestones (payment made, missed, defaulted, ...): the payment schedule's status reads them.
-    const marks = await this.logsSinceDeploy((fromBlock, toBlock) =>
+    const marks = await scan((fromBlock, toBlock) =>
       this.client.getContractEvents({ ...e, eventName: 'Milestone', args: { pid }, fromBlock, toBlock }),
     );
     const blockTime = new Map<bigint, number>();
@@ -479,7 +487,7 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
   }
 
   async subscribe(w: WalletClient, id: NoteId, units: bigint, onProgress?: Progress): Promise<Submitted> {
-    const s = await this.getNote(id);
+    const s = await this.getNote(id, { history: false });
     if (!s) throw new Error('No such note.');
     const def = (await this.getDefinition(s.definition))!;
     const stepIdx = EvmAdapter.subscribeStep(def, s);
@@ -534,7 +542,7 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     choice?: number,
     onProgress?: Progress,
   ): Promise<Submitted> {
-    const s = await this.getNote(id);
+    const s = await this.getNote(id, { history: false });
     if (!s) throw new Error('No such note.');
     const def = (await this.getDefinition(s.definition))!;
     const st = def.steps[stepIdx];
