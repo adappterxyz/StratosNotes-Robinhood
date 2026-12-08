@@ -97,12 +97,12 @@
     "cashMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     "cashMintBytes32": "0x3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
     "home": {
-      "gateway": "0x66db905729dF99a39DbAa5fC6986FC75294D393E",
-      "hub": "0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e",
-      "route": "0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E",
+      "gateway": "0xc74EA0510B94a1c32660FbBd4ac74073F432599E",
+      "hub": "0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2",
+      "route": "0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB",
       "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
       "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
-      "block": 67253552,
+      "block": 68950662,
       "routeFee": "100000",
       "computeUnits": 200000,
       "receiverAccounts": [
