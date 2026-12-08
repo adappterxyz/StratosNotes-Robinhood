@@ -24,11 +24,11 @@ const MULT_TSLA = 1.25;
 const STRIKES: Record<string, number> = { ETH: 2000, BTC: 60000, SOL: 150, AMZN: 200, TSLA: 250, EUR: 1.16, JPY: 0.0064, XAU: 2650, TSLAc: 250 * MULT_TSLA, TSLAB: 250 * MULT_TSLA };
 /** The mock tokens test/Products.t.sol deploys for the real ones the notes name (USDG and USDC, WETH, Robinhood's
  * AMZN and TSLA, the TSLAc B20 stand-in on Base, the TSLAB bStock stand-in on BNB Chain), with the same decimals. The
- * stablecoins share one mock of 6 decimals (USDG, USDC, and here BNB Chain's USDT too: its 18 decimals are run end to
- * end by scripts/e2e-cre-evm.sh with E2E_CHAIN=bnb-testnet). */
-const TOKEN_ID: Record<string, number> = { USDG: 1, USDC: 1, USDT: 1, nmUSD: 1, WETH: 2, AMZN: 3, TSLA: 4, TSLAc: 5, TSLAB: 6 };
-const DECIMALS: Record<number, number> = { 1: 6, 2: 18, 3: 18, 4: 18, 5: 8, 6: 18 };
-/** bStocks (no per-token feed): a report carries the share's price (pxs_) and the multiplier (pxm_); px_ is their product. */
+ * 6-decimal stablecoins share one mock (USDG, USDC); BNB Chain's test USDT has 18 decimals and its own. */
+const TOKEN_ID: Record<string, number> = { USDG: 1, USDC: 1, nmUSD: 1, WETH: 2, AMZN: 3, TSLA: 4, TSLAc: 5, TSLAB: 6, USDT: 7 };
+const DECIMALS: Record<number, number> = { 1: 6, 2: 18, 3: 18, 4: 18, 5: 8, 6: 18, 7: 18 };
+/** A key valued as a share's price x a multiplier, when the note reads those (pxs_, pxm_, pxr_); a bStock is priced per
+ * token by Atlas (px_) since the pricing change, and a report carries only the names its note reads. */
 const BSTOCK_SHARE: Record<string, string> = { TSLAB: 'TSLA' };
 /** The mock token a delivered underlying or a collateral symbol uses on the note's chain. */
 const deliverId = (p: ProductParams, sym: string) => TOKEN_ID[deliverableToken(p, sym)!.token];
@@ -200,6 +200,10 @@ function fixture(run: Run, idx: number) {
   const assets = run.source ? run.source.assets! : instantiateProduct(p).assets;
   const tokenOf = c.def.assets.map((a, i) => (a.kind === 0 ? 0 : TOKEN_ID[assets[i]?.token ?? 'USDG'] ?? TOKEN_ID.USDG));
   const assetIdx = (id: string) => assets.findIndex(a => a.id === id);
+  // The note's cash (asset 1): its mock and decimals. Cash amounts are whole micro-dollars whatever the decimals.
+  const cashId = tokenOf[1];
+  const cashDec = DECIMALS[cashId];
+  const cashBase = (x: number) => ceilBase(x, 6) * 10n ** BigInt(cashDec - 6);
   const unds = p.underlyings;
   const basket = unds.length > 1;
   const strikes = unds.map(u => STRIKES[u.symbol]);
@@ -267,8 +271,8 @@ function fixture(run: Run, idx: number) {
     for (const x of pledged) {
       if (x.symbol === 'USD') continue;
       const share = BSTOCK_SHARE[x.symbol];
-      if (!share) out[`px_${x.symbol}`] = colPx(x.symbol, k);
-      else {
+      out[`px_${x.symbol}`] = colPx(x.symbol, k);
+      if (share) {
         const m = run.multiplier?.[share] ?? 1;
         const r = run.refMultiplier?.[share] ?? 1;
         // The feed is the price of Robinhood's token: the bStock's value / its multiplier x Robinhood's.
@@ -289,11 +293,11 @@ function fixture(run: Run, idx: number) {
   const advance = (t: number): Action => ({ kind: ACTION.ADVANCE, at: at(t), step: 0xffff, token: 0, base: 0n, inputs: [], values: [] });
   // Exact amounts (whole micro-dollars here), so nothing is left in escrow to blur a default's pro rata.
   const fund = (t: number, k: number, total: number) => {
-    const base = ceilBase(total, 6);
+    const base = cashBase(total);
     if (run.split) {
       const half = base / 2n;
-      actions.push(issuerStep(t, `Task_Fund${k}`, 1, half, fixedOf(half, 6)), issuerStep(t + 1, `Task_Fund${k}`, 1, base - half, fixedOf(base - half, 6)));
-    } else actions.push(issuerStep(t, `Task_Fund${k}`, 1, base, fixedOf(base, 6)));
+      actions.push(issuerStep(t, `Task_Fund${k}`, cashId, half, fixedOf(half, cashDec)), issuerStep(t + 1, `Task_Fund${k}`, cashId, base - half, fixedOf(base - half, cashDec)));
+    } else actions.push(issuerStep(t, `Task_Fund${k}`, cashId, base, fixedOf(base, cashDec)));
   };
 
   actions.push({ kind: ACTION.REPORT, at: at(strikeAt), step: c.stepIndex.Task_FixStrike, token: 0, base: 0n, inputs: [], values: reportValues(c, 'Task_FixStrike', prices(0)) });
@@ -360,7 +364,7 @@ function fixture(run: Run, idx: number) {
     approveInputs,
     pledges: pledged.map(x => ({ token: x.token, base: x.base })),
     investorUnits: run.investors.map(u => dec(u)),
-    investorCash: run.investors.map(u => ceilBase(u * p.issuePricePct / 100, 6)),
+    investorCash: run.investors.map(u => cashBase(u * p.issuePricePct / 100)),
     transferUnits: dec(run.transfer ?? 0),
     actions,
     expected,

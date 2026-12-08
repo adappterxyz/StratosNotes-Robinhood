@@ -72,9 +72,9 @@ abstract contract ProductsBase is Test {
     address admin = makeAddr("admin");
     /// Stand-ins for the real tokens: 1 USDG (also USDC: same decimals), 2 WETH, 3 AMZN, 4 TSLA, 5 TSLAc (a B20
     /// stock on Base, 8 decimals; BaseStocks.t.sol swaps in the B20StandIn contract itself), 6 TSLAB (a bStock on BNB
-    /// Chain, 18 decimals; BnbStocks.t.sol swaps in the BStockStandIn).
-    MockERC20[7] tokens;
-    uint8[7] decimals = [0, 6, 18, 18, 18, 8, 18];
+    /// Chain, 18 decimals; BnbStocks.t.sol swaps in the BStockStandIn), 7 USDT (BNB Chain's test cash, 18 decimals).
+    MockERC20[8] tokens;
+    uint8[8] decimals = [0, 6, 18, 18, 18, 8, 18, 18];
     uint256 t0;
     bytes[] fixtures;
     uint256 maxReportGas;
@@ -97,6 +97,7 @@ abstract contract ProductsBase is Test {
         tokens[4] = new MockERC20("TSLA", 18);
         tokens[5] = new MockERC20("TSLAc", 8);
         tokens[6] = new MockERC20("TSLAB", 18);
+        tokens[7] = new MockERC20("USDT", 18);
         string memory json = vm.readFile("test/fixtures/products.json");
         t0 = vm.parseJsonUint(json, ".t0");
         bytes[] memory runs = vm.parseJsonBytesArray(json, ".runs");
@@ -124,10 +125,21 @@ abstract contract ProductsBase is Test {
         if (gasUsed > maxReportGas) maxReportGas = gasUsed;
     }
 
+    /// The mock behind a fixture's cash asset: USDG's for most, USDT's (18 decimals) for a BNB Chain note.
+    function _cash(Fixture memory f) internal view returns (MockERC20) {
+        return tokens[f.tokenOf[CASH]];
+    }
+
+    /// A cash amount of the engine's ledger (10 decimals) in the fixture's cash token's base units.
+    function _cashBase(Fixture memory f, int256 fixed_) internal view returns (uint256) {
+        return uint256(fixed_ * int256(10 ** decimals[f.tokenOf[CASH]]) / SCALE);
+    }
+
     function _subscribe(Fixture memory f, uint256 pid, address who, int256 units, uint256 cash) internal {
-        tokens[1].mint(who, cash);
+        MockERC20 cashToken = _cash(f);
+        cashToken.mint(who, cash);
         vm.startPrank(who);
-        tokens[1].approve(address(engine), cash);
+        cashToken.approve(address(engine), cash);
         uint256 g = gasleft();
         engine.executeStep(pid, f.subscribeStep, NO, _num(units));
         uint256 used = g - gasleft();
@@ -245,7 +257,7 @@ abstract contract ProductsBase is Test {
 
         // The subscriptions are the issuer's, at once: it withdraws them before the strike.
         assertApproxEqAbs(engine.balanceOf(pid, issuer, CASH), f.issuerProceeds, uint256(TOLERANCE), string.concat(f.name, ": proceeds"));
-        uint256 proceeds = uint256(f.issuerProceeds * 1e6 / SCALE);
+        uint256 proceeds = _cashBase(f, f.issuerProceeds);
         vm.prank(issuer);
         engine.withdraw(pid, CASH, proceeds);
         // ...but not the pledged collateral, which sits in escrow.

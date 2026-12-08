@@ -91,6 +91,8 @@ abstract contract NoteHubBase is ProductsBase {
     MockRoute route;
     MockRoute downRoute;
     uint256 nonce;
+    /// The cash token of the note opened last (USDG's mock, or USDT's for a BNB Chain fixture).
+    MockERC20 cashNow;
 
     function setUp() public virtual override {
         super.setUp();
@@ -154,12 +156,13 @@ abstract contract NoteHubBase is ProductsBase {
         vm.startPrank(issuer);
         hub.sponsor(pid, 0, f.subscribeStep, NOTE, CASH, uint128(price));
         hub.openSpoke{value: FEE}(pid, SOL, uint128(price), uint64(cap), uint64(block.timestamp + 1 hours));
-        tokens[1].approve(address(hub), type(uint256).max);
+        cashNow = _cash(f);
+        cashNow.approve(address(hub), type(uint256).max);
         vm.stopPrank();
     }
 
     function _fund(uint256 pid, address issuer, uint256 amount, bool mint) internal {
-        if (mint) tokens[1].mint(issuer, amount);
+        if (mint) cashNow.mint(issuer, amount);
         vm.prank(issuer);
         hub.fundFloat(pid, uint128(amount));
     }
@@ -237,12 +240,12 @@ contract NoteHubTest is NoteHubBase {
         }
         // The issuer has the whole raise at home, having lent the float out of its own pocket once.
         assertApproxEqAbs(
-            engine.balanceOf(pid, issuer, CASH) + _toFixed(uA * price, 1),
+            engine.balanceOf(pid, issuer, CASH) + _toFixed(uA * price, f.tokenOf[CASH]),
             f.issuerProceeds,
             uint256(TOLERANCE),
             string.concat(f.name, ": proceeds")
         );
-        uint256 rest = uint256(f.issuerProceeds * 1e6 / SCALE) - uA * price;
+        uint256 rest = _cashBase(f, f.issuerProceeds) - uA * price;
         vm.prank(issuer);
         engine.withdraw(pid, CASH, rest);
 
@@ -253,7 +256,7 @@ contract NoteHubTest is NoteHubBase {
         }
 
         vm.prank(admin);
-        hub.setRoute(SOL, address(tokens[1]), address(downRoute));
+        hub.setRoute(SOL, address(cashNow), address(downRoute));
         address bobHome = makeAddr(string.concat("bobHome", vm.toString(idx)));
         address aliceHome = makeAddr(string.concat("aliceHome", vm.toString(idx)));
         for (uint8 a = CASH; a < f.tokenOf.length; a++) {
@@ -417,7 +420,7 @@ contract NoteHubTest is NoteHubBase {
         // The sponsor takes the unused float back.
         vm.prank(issuer);
         hub.withdrawFloat(pid, uint128(units * price));
-        assertEq(tokens[1].balanceOf(address(hub)), 0);
+        assertEq(cashNow.balanceOf(address(hub)), 0);
 
         // Without float a subscription waits until the spoke's book closes, then is refused.
         _subscribed("late", BOB, pid, 1);
@@ -440,13 +443,14 @@ contract NoteHubTest is NoteHubBase {
         vm.startPrank(issuer);
         hub.sponsor(pid, 0, f.subscribeStep, NOTE, CASH, uint128(price + 1));
         hub.openSpoke{value: FEE}(pid, SOL, uint128(price), uint64(units), uint64(block.timestamp + 1 hours));
-        tokens[1].approve(address(hub), type(uint256).max);
+        cashNow = _cash(f);
+        cashNow.approve(address(hub), type(uint256).max);
         vm.stopPrank();
         _fund(pid, issuer, units * (price + 1), true);
         _subscribed("s", ALICE, pid, units);
         assertEq(_status("s"), hub.REFUSED());
         assertEq(_float(pid), units * (price + 1));
-        assertEq(tokens[1].balanceOf(address(hub)), units * (price + 1));
+        assertEq(cashNow.balanceOf(address(hub)), units * (price + 1));
         assertEq(_note(pid).balanceOf(address(hub)), 0);
         idx;
     }

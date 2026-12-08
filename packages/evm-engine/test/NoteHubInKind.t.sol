@@ -60,7 +60,8 @@ contract NoteHubInKindTest is NoteHubBase {
     function setUp() public override {
         super.setUp();
         desk = new MockDesk();
-        for (uint256 t = 2; t < tokens.length; t++) {
+        // Every mock but the cash ones (1 USDG, 7 USDT).
+        for (uint256 t = 2; t < 7; t++) {
             tokens[t] = new MockReceipt(tokens[t].symbol(), tokens[t].decimals(), address(engine), address(desk), SOL);
         }
     }
