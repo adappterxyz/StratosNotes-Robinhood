@@ -97,10 +97,38 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     return !!p && p.chain === this.chain.key && p.engine === this.dep.engine.toLowerCase();
   }
 
-  /** Logs from the deployment block to the head, in spans the RPC accepts. */
-  private async logsSinceDeploy<T>(get: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>): Promise<T[]> {
+  /** The block each note's history starts at, once found: a note's creation block never changes. */
+  private readonly firstBlock = new Map<bigint, bigint>();
+
+  /**
+   * A block at or before the one that created note `pid` (created at `createdAt`, in seconds), found by bisecting
+   * block times between the deployment block and the head. Scanning a note's logs from the deployment block
+   * instead costs one request per span of the whole chain history: minutes on a public RPC, which made the
+   * issuer bot miss a five minute funding window.
+   */
+  private async noteFirstBlock(pid: bigint, createdAt: number, head: bigint): Promise<bigint> {
+    const known = this.firstBlock.get(pid);
+    if (known !== undefined) return known;
+    let lo = this.dep.fromBlock ?? 0n;
+    let hi = head;
+    while (lo < hi) {
+      const mid = (lo + hi + 1n) / 2n;
+      const at = Number((await this.client.getBlock({ blockNumber: mid })).timestamp);
+      if (at < createdAt) lo = mid;
+      else hi = mid - 1n;
+    }
+    this.firstBlock.set(pid, lo);
+    return lo;
+  }
+
+  /** The logs of note `pid` from its creation to the head, in spans the RPC accepts. */
+  private async logsOfNote<T>(
+    pid: bigint,
+    createdAt: number,
+    get: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>,
+  ): Promise<T[]> {
     const head = await this.client.getBlockNumber();
-    return scanLogs(this.dep.fromBlock ?? 0n, head, get, this.logRange);
+    return scanLogs(await this.noteFirstBlock(pid, createdAt, head), head, get, this.logRange);
   }
 
   private pidOf(id: NoteId): bigint {
@@ -160,11 +188,11 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
    * between a click and the wallet prompt.
    */
   async getNote(id: NoteId, opts: { history?: boolean } = {}): Promise<NoteState | null> {
-    const scan: EvmAdapter['logsSinceDeploy'] =
-      opts.history === false ? async () => [] : (get) => this.logsSinceDeploy(get);
     const pid = this.pidOf(id);
     const e = { address: this.dep.engine, abi: flowEngineAbi } as const;
     const proc = await this.client.readContract({ ...e, functionName: 'processOf', args: [pid] });
+    const scan = <T>(get: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>): Promise<T[]> =>
+      opts.history === false ? Promise.resolve([]) : this.logsOfNote(pid, Number(proc.createdAt), get);
     if (proc.definition === `0x${'0'.repeat(64)}`) return null;
     const def = await this.getDefinition(proc.definition);
     if (!def) return null;
@@ -271,7 +299,15 @@ export class EvmAdapter implements ChainAdapter<WalletClient> {
     // Every note event has the pid as its first indexed topic.
     const pidTopic = `0x${pid.toString(16).padStart(64, '0')}` as Hex;
     type RawLog = { data: Hex; topics: Hex[]; blockNumber: Hex; transactionHash: Hex };
-    const raw = await this.logsSinceDeploy(
+    const proc = await this.client.readContract({
+      address: this.dep.engine,
+      abi: flowEngineAbi,
+      functionName: 'processOf',
+      args: [pid],
+    });
+    const raw = await this.logsOfNote(
+      pid,
+      Number(proc.createdAt),
       async (fromBlock, toBlock) =>
         (await this.client.request({
           method: 'eth_getLogs',
