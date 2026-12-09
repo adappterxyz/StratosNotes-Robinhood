@@ -37,8 +37,17 @@ export function allowedSpan(err: unknown): bigint | undefined {
 }
 
 /**
+ * The first block an RPC still keeps logs for, when it refuses a scan that starts before it ("pruned history
+ * unavailable: requested 55679693, earliest available 56000000", publicnode's Base Sepolia).
+ */
+export function earliestAvailable(err: unknown): bigint | undefined {
+  const m = /pruned[^]*?earliest available:? (\d+)/i.exec(errorText(err));
+  return m ? BigInt(m[1]) : undefined;
+}
+
+/**
  * Every log `get` returns for blocks `from`..`to` (inclusive), queried in spans the RPC accepts, in block order.
- * `get` must return the logs of exactly the span it is given.
+ * `get` must return the logs of exactly the span it is given. Blocks the RPC says it has pruned are skipped.
  */
 export async function scanLogs<T>(
   from: bigint,
@@ -55,6 +64,12 @@ export async function scanLogs<T>(
       out.push(...(await get(start, end)));
       start = end + 1n;
     } catch (err) {
+      // Logs the RPC has pruned cannot be read from it at all: scan what it still keeps.
+      const kept = earliestAvailable(err);
+      if (kept !== undefined && kept > start) {
+        start = kept;
+        continue;
+      }
       if (!isRangeError(err) || end === start) throw err;
       const tried = end - start + 1n;
       const named = allowedSpan(err);

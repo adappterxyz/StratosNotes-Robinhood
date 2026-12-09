@@ -85,4 +85,19 @@ describe('range errors', () => {
     expect(allowedSpan(base)).toBe(50_000n);
     expect(isRangeError(new Error('execution reverted'))).toBe(false);
   });
+  it('skips the blocks an RPC has pruned and scans what it still keeps', async () => {
+    const calls: Array<[bigint, bigint]> = [];
+    const get = async (fromBlock: bigint, toBlock: bigint) => {
+      calls.push([fromBlock, toBlock]);
+      if (fromBlock < 20n) throw new Error(`pruned history unavailable: requested ${fromBlock}, earliest available 20`);
+      return Array.from({ length: Number(toBlock - fromBlock + 1n) }, (_, k) => fromBlock + BigInt(k));
+    };
+    expect(await scanLogs(5n, 24n, get)).toEqual([20n, 21n, 22n, 23n, 24n]);
+    expect(calls).toEqual([
+      [5n, 24n],
+      [20n, 24n],
+    ]);
+    // Nothing is kept of a range that ends before the first block the RPC has.
+    expect(await scanLogs(1n, 10n, get)).toEqual([]);
+  });
 });
