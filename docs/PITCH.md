@@ -80,15 +80,14 @@ audit is the first use of the round.
 Solana build of the same engine) · 24 Oct 2026: TSLA note paid in full on the earlier build (strike fixed by Chainlink
 CRE, collateral released; the default path ran too) · Nov–Dec 2026: four chains (Robinhood Chain, Base and BNB Chain
 testnets, then Solana devnet; cross-chain collateral run) · Nov 2026: five stock-token notes on BNB Chain, end to end,
-priced by Atlas and confirmed by CoinMarketCap · 27 Nov 2026: BNB Hack Bangkok, top 5 and prize winner in the
-CoinMarketCap × Atlas track. App live at notes.markets, open to any verified wallet; 8 ready-made notes plus the
+priced by Atlas and confirmed by CoinMarketCap · 27 Nov 2026: BNB Hack Bangkok, top 5. App live at notes.markets, open to any verified wallet; 8 ready-made notes plus the
 wizard and AI issuance. No users, volume or revenue yet. Testnet only, not audited.
 > Notes: What's real today: the full product is live on three testnets, and Solana is the fourth chain. Tokenized
 > stocks locked on Solana have backed a note on Base on testnet, and a note on Base has been bought from a Solana wallet
 > with USDC on testnet. Being paid out on Solana is built and deployed, with its first live run still to come. Notes have been issued, subscribed, fixed and run through
 > their schedule, including the missed-payment path, where the note defaults on-chain as designed. On BNB Chain, five
 > notes on Binance's stock tokens ran from start price to redemption on Atlas and CoinMarketCap prices. That build
-> finished in the top 5 at BNB Hack Bangkok and won a prize in the CoinMarketCap and Atlas track. Earlier, a Solana
+> finished in the top 5 at BNB Hack Bangkok. Earlier, a Solana
 > build of this engine won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon. No users or revenue yet: this
 > round funds the audit and the first real notes.
 
@@ -169,12 +168,12 @@ to Daml).
 
 **14 · Team and ask.** Raising a USD 500k pre-seed. Kwang, solo founder: involved in the MAS Project Guardian
 tokenized structured note pilot at Marketnode; built this product, the earlier build that won Best Use of Chainlink
-CRE at the TOKEN2049 Origins hackathon, and the build that finished top 5 and won the Atlas track prize at BNB Hack
+CRE at the TOKEN2049 Origins hackathon, and the build that finished top 5 at BNB Hack
 Bangkok 2026; Canton Network validator from the Canton accelerator. Use of funds: independent audit, mainnet launch,
 in-house issuance to bootstrap liquidity.
 > Notes: I'm Kwang, the solo founder. I was involved in the MAS Project Guardian tokenized structured note pilot at
 > Marketnode, built the earlier version that won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon and the
-> build that won a prize in the CoinMarketCap and Atlas track at BNB Hack Bangkok, and run a Canton Network validator
+> build that finished in the top 5 at BNB Hack Bangkok, and run a Canton Network validator
 > from the Canton accelerator. I'm raising a 500 thousand dollar pre-seed for the audit, the mainnet launch, and
 > in-house issuance to bootstrap liquidity.
 
@@ -255,7 +254,7 @@ Not yet. The audit is the first use of the pre-seed.
 **Who is the team?**
 Kwang, solo founder. Involved in the MAS Project Guardian tokenized structured note pilot at Marketnode. The
 earlier Solana build of this engine won Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon; the BNB Chain
-build finished in the top 5 at BNB Hack Bangkok 2026 and won a prize in its CoinMarketCap × Atlas track.
+build finished in the top 5 at BNB Hack Bangkok 2026.
 
 **Why mention Canton?**
 Kwang runs a Canton Network validator, from the Canton accelerator. Our workflow engine already compiles notes to Daml
