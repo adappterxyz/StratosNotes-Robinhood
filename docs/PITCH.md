@@ -84,7 +84,7 @@ priced by Atlas and confirmed by CoinMarketCap · 27 Nov 2026: BNB Hack Bangkok,
 wizard and AI issuance. No users, volume or revenue yet. Testnet only, not audited.
 > Notes: What's real today: the full product is live on three testnets, and Solana is the fourth chain. Tokenized
 > stocks locked on Solana have backed a note on Base on testnet, and a note on Base has been bought from a Solana wallet
-> with USDC on testnet. Being paid out on Solana is built and deployed, with its first live run still to come. Notes have been issued, subscribed, fixed and run through
+> with USDC on testnet. A Solana holder has been paid out on Solana on testnet: in USDC after a note redeemed, and in the collateral itself after a note defaulted. Notes have been issued, subscribed, fixed and run through
 > their schedule, including the missed-payment path, where the note defaults on-chain as designed. On BNB Chain, five
 > notes on Binance's stock tokens ran from start price to redemption on Atlas and CoinMarketCap prices. That build
 > finished in the top 5 at BNB Hack Bangkok. Earlier, a Solana
@@ -200,9 +200,9 @@ issuer's collateral came back to its Solana wallet when the note ended.
 **Can someone invest from another chain?**
 From Solana, on testnet: a Solana wallet pays USDC there and a hub on Base holds its units
 ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)). The first live subscription was confirmed on 6 Dec 2026, about 47 minutes
-after payment, and the issuer received what Solana raised on Solana. A cash payout claimed on Solana has not been
-shown live yet. Collateral owed after a default is paid in kind at the claim, to an address the holder chooses: built
-and rehearsed on a fork, not live yet.
+after payment, and the issuer received what Solana raised on Solana. Both payouts have since run live: on 9 Dec 2026
+a Solana holder of a redeemed note claimed 5.25 USDC and received 5.15 on Solana (the route keeps 0.10), and on
+8 Dec 2026 a Solana holder of a defaulted note was paid their share of the collateral, TSLAx, on Solana.
 
 **Why trust the price?**
 155 USD prices in a generated catalogue ([UNDERLYINGS.md](UNDERLYINGS.md)). Stocks come from Robinhood Chain's own

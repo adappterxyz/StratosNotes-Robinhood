@@ -1,6 +1,9 @@
 # Collateral on the other chain: Robinhood Chain testnet and Base Sepolia, both directions
 
-**Status: wired, both directions; deployment pending.** Notes run on two chains, each a **home** for its own notes:
+**Status: live.** The Robinhood Chain and Base pairs described here have been deployed since 2026-11-07; BNB Chain
+testnet was added on 2026-11-17 with four more pairs ([BNB-CHAIN.md](BNB-CHAIN.md)) and Solana devnet on 2026-12-03
+through the v3 gateway ([SOLANA.md](SOLANA.md)). This document explains the mechanism with the first two chains;
+every pair and what has run on it is in [STATUS.md](STATUS.md). Notes run on two chains, each a **home** for its own notes:
 **Robinhood Chain testnet** (chain id 46630, cash USDG) and **Base Sepolia** (chain id 84532, cash USDC). A note
 pledges its collateral straight into its own escrow, or holds it on **the other chain**: the tokens stay locked in a
 `RemoteVault` there, and the note holds receipts that Chainlink **CCIP** mints on its home chain. Chainlink **CRE**
@@ -10,7 +13,7 @@ traded.
 - **Base note ← Robinhood vault.** Robinhood's stock tokens (TSLA, AMZN, AMD, PLTR), USDG or WETH locked on Robinhood
   Chain collateralise a structured note on Base, as `TSLA.rh`, `AMZN.rh`… receipts.
 - **Robinhood Chain note ← Base vault.** USDC or WETH locked on Base collateralise a note on Robinhood Chain, as
-  `USDC.base` and `WETH.base` receipts; once deployed and added to the pair, the B20 stock stand-ins too (`TSLAc.base`,
+  `USDC.base` and `WETH.base` receipts, and the B20 stock stand-ins too (`TSLAc.base`,
   `NVDAc.base`…, [BASE-STOCKS.md](BASE-STOCKS.md)).
 
 What exists:
@@ -26,8 +29,8 @@ What exists:
 - The served config gives each home chain a `crossChain` entry and lists its receipts as tokens; the app shows the
   lock, release and redeem panels only where that entry exists. The CRE keeper flushes each home gateway and checks
   every vault; the issuer bot automates withdrawals and pushes of receipts on each chain.
-- **Not yet deployed:** the Base Sepolia engine and both gateway–vault pairs wait for a funded deployer
-  ([DEPLOY.md](DEPLOY.md)). Until a pair's record exists, its receipts are not served and the app does not offer it.
+- **Deployed:** the Base Sepolia engine and both gateway–vault pairs (2026-11-07), with the B20 stand-ins added to the
+  Robinhood-home pair on 2026-11-16. A pair without a record is not served and the app does not offer it.
 
 The mechanism is proven: the earlier Arbitrum build ran it live (home Arbitrum Sepolia, vault on Robinhood Chain), with
 locks and releases delivered by Chainlink CCIP and a TSLA-backed note run start to finish
@@ -52,7 +55,7 @@ locally (`DEFAULT_HAIRCUT`; the issuer can set lower or higher haircuts per issu
 | Base Sepolia | Robinhood Chain testnet | TSLA, AMZN, AMD, PLTR (Robinhood) | `TSLA.rh`, `AMZN.rh`, `AMD.rh`, `PLTR.rh` (18 dp) | the stock | 60% |
 | Robinhood Chain testnet | Base Sepolia | USDC (Circle) `0x036C…CF7e` | `USDC.base` (6 dp) | USD | 100% |
 | Robinhood Chain testnet | Base Sepolia | WETH (OP Stack predeploy) `0x4200…0006` | `WETH.base` (18 dp) | ETH | 70% |
-| Robinhood Chain testnet | Base Sepolia | TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc (notes.markets' B20 stand-ins; not deployed yet) | `TSLAc.base`… (8 dp) | the token (Coinbase's per-token feed: share × multiplier), key `TSLAc`… | 60% |
+| Robinhood Chain testnet | Base Sepolia | TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc (notes.markets' B20 stand-ins) | `TSLAc.base`… (8 dp) | the token (Coinbase's per-token feed: share × multiplier), key `TSLAc`… | 60% |
 
 - **One collateral chain per note.** A note's terms either pledge everything into the note on its own chain
   (`collateralChain` absent) or lock everything on the other chain (`collateralChain` = that chain's key,
@@ -69,7 +72,7 @@ locally (`DEFAULT_HAIRCUT`; the issuer can set lower or higher haircuts per issu
   `registerReceipt` on Robinhood Chain) and served from then on.
 - **Underlyings** are independent of all this: any price in the Chainlink catalogue, read by CRE from mainnet feeds,
   on either home chain. On Base a stock underlying is delivered physically in the B20 stand-in where there is one (TSLA,
-  AMZN, NVDA, AAPL, MSFT, META: shares ÷ multiplier TSLAc… units, once deployed, [BASE-STOCKS.md](BASE-STOCKS.md)); any
+  AMZN, NVDA, AAPL, MSFT, META: shares ÷ multiplier TSLAc… units, [BASE-STOCKS.md](BASE-STOCKS.md)); any
   other stock settles in cash there.
 
 ## How it works

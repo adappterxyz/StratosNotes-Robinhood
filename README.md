@@ -1,53 +1,52 @@
-# notes.markets on Robinhood Chain and Base
+# notes.markets
 
-Structured notes on stocks, crypto, forex and commodities that anyone can issue and sell, on two testnets: **Robinhood
-Chain testnet** (chain id 46630) and **Base Sepolia** (chain id 84532). Each note runs on one of them, its home chain:
-issuance, subscriptions, the note's ERC-20 units, the escrow, coupons, redemption and every **Chainlink CRE** report
-happen there. A note raises the home chain's dollar for the issuer (USDG on Robinhood Chain, USDC on Base) against
-collateral valued by Chainlink after a haircut: pledged into the note on its own chain (USDG, WETH, or Robinhood's
-TSLA, AMZN, AMD and PLTR stock tokens on Robinhood Chain; USDC, WETH or the B20 stock stand-ins on Base), or locked on
-the other chain and carried by **Chainlink CCIP** ([docs/CROSS-CHAIN.md](docs/CROSS-CHAIN.md)). The headline case:
-Robinhood's stock tokens stay locked on Robinhood Chain and collateralise a structured note on Base. Below the knock-in
-barrier a physically settled note delivers the token itself where its chain has one (the stock tokens or WETH on
-Robinhood Chain; WETH on Base, and TSLA, AMZN, NVDA, AAPL, MSFT, META in the B20 stand-ins at shares ÷ multiplier);
-everything else settles in cash. **Stocks on Base:** Coinbase's tokenized stocks (B20) exist on Base mainnet only, so
-Base Sepolia gets notes.markets' own test stand-ins (TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc: same symbol, decimals
-and multiplier as the real token, no value, a public rate-limited faucet), valued with Chainlink's per-token feeds on
-Base mainnet; moving to mainnet is a change of addresses ([docs/BASE-STOCKS.md](docs/BASE-STOCKS.md); not deployed
-yet). The issuer funds each payment before it falls due, or the holders are
-paid what they are owed from the collateral, which recovers up to its value
-([docs/NOTE-ECONOMICS.md](docs/NOTE-ECONOMICS.md)). Chainlink CRE is the calculation agent: it pays each coupon into the
-note on its payment date, and holders claim it from their portfolio whenever they like, with a receipt per claim
-([docs/ERC20-NOTES.md](docs/ERC20-NOTES.md) §5). Testnet only; the contracts are not audited.
+Structured notes on stocks, crypto, forex and commodities that anyone can issue and sell, collateralised by tokenized
+stocks, with **Chainlink CRE** as the calculation and paying agent. Testnet only; the contracts are not audited.
 
-Underlyings: any price in the Chainlink catalogue (141 USD feeds: stocks, crypto, forex, commodities;
-[docs/UNDERLYINGS.md](docs/UNDERLYINGS.md)), generated from Chainlink's reference data directory by
-`scripts/feeds-catalogue.ts`, the same on both chains. Equities come from Robinhood Chain **mainnet** Chainlink feeds,
-read by CRE over its HTTP capability; crypto, forex and commodities from Ethereum mainnet (a few from Arbitrum One).
-Collateral is a separate whitelist of tokens a note can lock (above). Cross-chain collateral is wired both ways
-(Robinhood Chain note ← USDC/WETH, and the B20 stand-ins once deployed, on Base; Base note ← USDG/WETH/TSLA/AMZN/AMD/PLTR
-on Robinhood Chain); the Base engine and the two gateway–vault pairs are deployed with `scripts/deploy-testnets.sh` and
-`scripts/deploy-crosschain.sh`, the stand-ins with `scripts/deploy-base-stocks.sh` ([docs/DEPLOY.md](docs/DEPLOY.md)).
+A note lives on one **home chain**: issuance, subscriptions, its ERC-20 units, the escrow, coupons, redemption, default
+and every CRE report happen there. The issuer raises the home chain's dollar against collateral valued by Chainlink
+after a haircut, and funds each payment before it falls due; if a payment is missed, the note defaults on-chain and
+holders are paid what they are owed from the collateral ([docs/NOTE-ECONOMICS.md](docs/NOTE-ECONOMICS.md)).
 
-**Stock tokens on BNB Chain:** notes on fourteen of Binance's stock tokens are priced by Atlas (its on-chain feed
-on BNB Chain) and written only when CoinMarketCap's price agrees; CoinMarketCap also supplies the fixing medians, the
-back-test and the liquidity advice for collateral ([docs/ATLAS-CMC.md](docs/ATLAS-CMC.md)). Built at BNB Hack Bangkok
-2026, Binance's hackathon, where notes.markets finished in the top 5
-(the submission:
-https://github.com/adappterxyz/StratosNotes-BNB).
+| Network | Role | Cash | Stock tokens |
+|---|---|---|---|
+| Robinhood Chain testnet (46630) | home chain | Paxos USDG | Robinhood's TSLA, AMZN, AMD, PLTR |
+| Base Sepolia (84532) | home chain; hub for sales to Solana | Circle USDC | stand-ins for Coinbase's B20 tokens (TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc) |
+| BNB Chain testnet (97) | home chain | a test USDT | stand-ins for Binance's bStocks (TSLAB, NVDAB, AAPLB, MSFTB, AMZNB, GOOGLB, METAB) |
+| Solana devnet | collateral, and investors | Circle's devnet USDC | a test copy of TSLAx (xStocks) |
 
-- Site: https://notes.markets · App: https://notes.markets/app
+- **Collateral on any chain.** A stock token is pledged into the note on its own chain, or stays locked on another
+  chain and is carried by **Chainlink CCIP** as a receipt: nothing is bridged and no wrapped token can be traded
+  ([docs/CROSS-CHAIN.md](docs/CROSS-CHAIN.md), [docs/SOLANA.md](docs/SOLANA.md)).
+- **Delivery in the stock.** Below the knock-in barrier a physically settled note delivers the stock token itself
+  where its chain has one; everything else settles in cash.
+- **Investors on another chain.** A Solana wallet buys a Base note with USDC and is paid on Solana, in cash or, after
+  a default, in the collateral ([docs/HUB-AND-SPOKES.md](docs/HUB-AND-SPOKES.md)).
+- **Prices.** Any of the 141 USD feeds in the Chainlink catalogue can be an underlying
+  ([docs/UNDERLYINGS.md](docs/UNDERLYINGS.md)). Notes on Binance's stock tokens are priced by Atlas and written only
+  when CoinMarketCap agrees ([docs/ATLAS-CMC.md](docs/ATLAS-CMC.md)).
+- **Stand-ins.** Where a testnet has no stock token, notes.markets deploys a labelled test copy with the real token's
+  symbol, decimals and multiplier, so moving to mainnet is a change of addresses
+  ([docs/BASE-STOCKS.md](docs/BASE-STOCKS.md), [docs/BNB-CHAIN.md](docs/BNB-CHAIN.md)).
+
+**What is deployed and what has run on each network: [docs/STATUS.md](docs/STATUS.md).**
+
+- Site: https://notes.markets · App: https://notes.markets/app · Deck: https://notes.markets/pitch
 - Overview: [docs/OVERVIEW.md](docs/OVERVIEW.md) · Demo: [docs/DEMO.md](docs/DEMO.md) · Deploy: [docs/DEPLOY.md](docs/DEPLOY.md)
+- Submissions: Base (https://github.com/adappterxyz/StratosNotes-Base) · BNB Hack Bangkok 2026, top 5
+  (https://github.com/adappterxyz/StratosNotes-BNB)
 
 | Path | What it is |
 |---|---|
 | `packages/core` | BPMN, compiler (EVM definition bytes), products and reference payoffs, templates, AI pipeline, keeper decisions |
-| `packages/evm-engine` | `FlowEngine.sol`, `NotesLens.sol`, the cross-chain contracts (HomeGateway, RemoteVault, RemoteReceipt), the B20 stock stand-ins (`src/base-stocks`: B20StandIn, B20StockFaucet, B20MultiplierFeed), Foundry tests, deploy scripts (the retired test tokens and faucet stay only for local tests) |
+| `packages/evm-engine` | `FlowEngine.sol`, `NotesLens.sol`, the cross-chain contracts (HomeGateway, RemoteVault, RemoteReceipt; `v3`: HomeGatewayV3 for Solana), the hub (`NoteHub`, `CcipTokenRoute`), the B20 stock stand-ins (`src/base-stocks`: B20StandIn, B20StockFaucet, B20MultiplierFeed), Foundry tests, deploy scripts (the retired test tokens and faucet stay only for local tests) |
 | `packages/sdk` | chain adapter (viem), events and the read model |
-| `cre/notes-keeper-evm` | the Chainlink CRE workflow: reports on both chains, flushes each home gateway, checks every vault |
+| `cre/notes-keeper-evm` | the Chainlink CRE workflow: reports on every home chain, flushes each home gateway, checks every vault |
 | `services/indexer`, `services/api` | Postgres read model and the REST/SSE API (`services/edge`: the same on D1 in the Worker) |
 | `services/keeper-fallback` | the same keeper logic for chains without CRE (off by default) |
 | `scripts/issuer-bot.ts` | the issuer's side, automated for demos and tests: funds payments as they fall due (or leaves one unfunded); pushes payouts only for notes that opt in (`PUSH=1` for all); withdraws and pushes cross-chain receipts. One instance per chain |
+| `solana` | the Solana programs (`notes_vault`: collateral; `notes_access`: buying and claiming a Base note) and their scripts and bots |
+| `scripts/hub.ts`, `scripts/demo` | the issuer's commands at the hub; scripted recordings of issuing and buying in the live app |
 | `app`, `landing`, `web` | the app, the landing page, and the Cloudflare Worker that serves both |
 
 ```bash

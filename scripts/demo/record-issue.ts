@@ -23,6 +23,9 @@ const EVERY_MIN = process.env.EVERY_MIN ?? '15';
 const LAG = process.env.LAG ?? '300';
 const GRACE = process.env.GRACE ?? '300';
 const PLEDGE = process.env.PLEDGE ?? '0.5';
+const COLLATERAL = process.env.COLLATERAL ?? 'TSLAx';
+/** Where the collateral is held: part of a held-on choice's key ('solana', 'base'); empty keeps the default. */
+const HELD_ON = process.env.HELD_ON ?? 'solana';
 const UNDERLYINGS = (process.env.UNDERLYINGS ?? 'TSLA').split(',');
 mkdirSync(OUT, { recursive: true });
 
@@ -98,20 +101,25 @@ await type(page, '#is-every', EVERY_MIN);
 await shot('schedule');
 await next();
 
-// Collateral: TSLAx locked on Solana devnet.
+// Collateral: TSLAx locked on Solana devnet by default; COLLATERAL and HELD_ON choose another.
 console.log(
   'held-on choices:',
   await page.locator('[data-held-on-choice]').evaluateAll((e) => e.map((x) => x.getAttribute('data-held-on-choice'))),
 );
-await click(page, page.locator('[data-held-on-choice*="solana"]').first(), 1500);
+if (HELD_ON) await click(page, page.locator(`[data-held-on-choice*="${HELD_ON}"]`).first(), 1500);
 console.log(
   'collateral chips:',
   await page
     .locator('main button[aria-pressed]')
     .evaluateAll((e) => e.map((x) => `${x.textContent?.trim()}=${x.getAttribute('aria-pressed')}`)),
 );
-const tslax = page.locator('main button[aria-pressed]', { hasText: 'TSLAx' }).first();
+const tslax = page.locator('main button[aria-pressed]', { hasText: COLLATERAL }).first();
 if ((await tslax.getAttribute('aria-pressed')) !== 'true') await click(page, tslax, 1200);
+// Collateral the wizard preselects and this note does not pledge (DESELECT=USDC): every chosen asset needs an amount.
+for (const name of (process.env.DESELECT ?? '').split(',').filter(Boolean)) {
+  const chip = page.locator('main button[aria-pressed]', { hasText: name }).first();
+  if ((await chip.getAttribute('aria-pressed')) === 'true') await click(page, chip, 1000);
+}
 await type(page, '#is-lag', LAG);
 await type(page, '#is-grace', GRACE);
 await shot('collateral');
@@ -136,7 +144,7 @@ if (await play.count()) {
   await play.scrollIntoViewIfNeeded();
   await click(page, play, 6000);
 }
-await type(page, '#is-pledge-TSLAx', PLEDGE);
+await type(page, `#is-pledge-${COLLATERAL}`, PLEDGE);
 await pause(1500);
 const publish = page.getByRole('button', { name: 'Publish and open the book' });
 await publish.scrollIntoViewIfNeeded();

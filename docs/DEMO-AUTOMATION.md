@@ -20,6 +20,26 @@ claimed with receipts; when the note ends, the TSLA is released to the issuer on
 
 The presenter is the **issuer**; nothing on the server signs for them, so they fund the payments (step R5).
 
+## Recording without a presenter (scripted wallet)
+
+For footage that needs no person at the wallet, `scripts/demo/` drives the live app in a headless browser with a
+wallet whose key is read from `.keys/` in node and never reaches the page (`wallet.ts`: an EIP-1193 provider announced
+as "Demo Wallet"). Each script writes a `.webm`, step screenshots and the note's id to `OUT`.
+
+```bash
+# Issue a phoenix on TSLA on Base Sepolia; collateral TSLAx locked on Solana (the default) ...
+OUT=/path/to/out SIZE=15 BOOK_MIN=170 EVERY_MIN=30 LAG=300 GRACE=1200 PLEDGE=0.5 npx tsx scripts/demo/record-issue.ts
+# ... or a stock token on Base itself
+OUT=/path/to/out COLLATERAL=TSLAc HELD_ON= DESELECT=USDC BOOK_MIN=30 EVERY_MIN=30 LAG=300 GRACE=1200 PLEDGE=0.5 \
+  npx tsx scripts/demo/record-issue.ts
+# An investor buys (fund the wallet first: scripts/demo/fund.ts <address> <USDC>)
+OUT=/path/to/out NOTE=<note id> KEY_FILE=.keys/investor1.json UNITS=2 NAME=subscribe-investor1 \
+  npx tsx scripts/demo/record-subscribe.ts
+```
+
+`DRY=1` stops before publishing. The demo wallets need a verified email binding (the app's gate), test USDC and gas.
+The issuer's sale proceeds stay in each note until withdrawn: `scripts/demo/withdraw.ts <pid> <USDC>`.
+
 ## Presenter wallet
 
 `0xf420…45af` on Robinhood Chain testnet needs, before recording: a little ETH for gas, at least **1 TSLA**

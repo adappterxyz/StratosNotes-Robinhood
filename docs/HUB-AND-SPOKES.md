@@ -1,6 +1,10 @@
 # One note, any chain: home and spokes
 
-**Status: design approved 2026-12-03. Built so far: the v3 gateway, the Solana vault (collateral), the hub, and Solana as the first spoke with USDC over CCIP as its route (on testnets, no live run yet: [SOLANA.md](SOLANA.md)). No desks on EVM spokes and no conversion provider yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
+**Status: design approved 2026-12-03. Live on testnets: the v3 gateway, the Solana vault (collateral), the hub on Base
+Sepolia (the version with in-kind claims since 2026-12-08), and Solana as the first spoke with USDC over CCIP as its
+route. Run live end to end: a subscription from Solana, the issuer's proceeds on Solana, a cash claim paid on Solana
+after a redemption (2026-12-09) and a claim paid in the collateral after a default (2026-12-08); the record is in
+[STATUS.md](STATUS.md). No desks on EVM spokes and no conversion provider yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
 another chain, live) to subscriptions and payments. [SOLANA.md](SOLANA.md) is the Solana spoke.
 
 ## The model
@@ -151,7 +155,7 @@ of the TSLAx receipts like any holder's, and it parked at the gateway under the 
 2. **Hub**, with tests: done, without an engine change (above).
 3. **Subscription and claim desks on EVM spokes**, cash-settled notes, with the stand-in conversion route. First
    live run: a Robinhood Chain note opened to BNB Chain, funded in USDG, claimed in a USDT stand-in.
-4. **The same desks on Solana.** A Base note opened to Solana can use the real USDC lane.
+4. **The same desks on Solana**: done, and run live (a Base note opened to Solana over the real USDC lane).
 5. **A real conversion provider**, and the default path.
 
 No note without a home chain: shared state across chains with 20-minute messages is where this would break.

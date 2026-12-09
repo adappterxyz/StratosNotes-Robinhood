@@ -1,10 +1,10 @@
 # notes.markets: overview
 
-**One line:** structured notes on Robinhood Chain and Base, collateralised by the stocks they are written on. Anyone
-issues a note on stocks or crypto and raises USDG (Robinhood Chain) or USDC (Base) against collateral: Robinhood's real
-TSLA, for example, backs a TSLA note on Robinhood Chain and is delivered to holders below the barrier, or stays locked
-on Robinhood Chain and backs a note on Base, carried by Chainlink CCIP with no bridge and no wrapped token. Chainlink
-CRE fixes every price; the contract enforces every payment.
+**One line:** structured notes on stocks and crypto, collateralised by tokenized stocks, on four testnets. Anyone
+issues a note and raises the home chain's dollar (USDG on Robinhood Chain, USDC on Base, a test USDT on BNB Chain)
+against collateral: a stock token pledged on the note's own chain, or one that stays locked on Robinhood Chain, Base,
+BNB Chain or Solana and is carried by Chainlink CCIP with no bridge and no wrapped token. An investor on Solana can
+buy a Base note with USDC and be paid on Solana. Chainlink CRE fixes every price; the contract enforces every payment.
 
 - **Site:** https://notes.markets · **App:** https://notes.markets/app
 - **Code:** https://github.com/adappterxyz/StratosNotes-Robinhood
@@ -13,7 +13,10 @@ CRE fixes every price; the contract enforces every payment.
 - **How the money works:** [NOTE-ECONOMICS.md](NOTE-ECONOMICS.md) · **ERC-20 notes and claims:**
   [ERC20-NOTES.md](ERC20-NOTES.md) · **Alerts and email binding:** [NOTIFICATIONS.md](NOTIFICATIONS.md) ·
   **Security:** [SECURITY.md](SECURITY.md) · **Runbook:** [DEPLOY.md](DEPLOY.md)
-- **Collateral on the other chain**, both directions ([CROSS-CHAIN.md](CROSS-CHAIN.md)).
+- **What is deployed and what has run, per network and asset:** [STATUS.md](STATUS.md).
+- **Collateral on another chain** ([CROSS-CHAIN.md](CROSS-CHAIN.md)) · **BNB Chain and bStocks** ([BNB-CHAIN.md](BNB-CHAIN.md),
+  [ATLAS-CMC.md](ATLAS-CMC.md)) · **Stocks on Base** ([BASE-STOCKS.md](BASE-STOCKS.md)) · **Solana** ([SOLANA.md](SOLANA.md)) ·
+  **Selling a note to another chain** ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).
 - **Team:** Kwang, solo founder; involved in the MAS Project Guardian tokenized structured note pilot at Marketnode.
 - **Recognition:** Best Use of Chainlink CRE at the TOKEN2049 Origins hackathon (the earlier Solana build); top 5 overall
   at BNB Hack Bangkok 2026, Binance's hackathon (stock tokens on BNB Chain, [ATLAS-CMC.md](ATLAS-CMC.md)).
@@ -23,18 +26,22 @@ CRE fixes every price; the contract enforces every payment.
 
 ## Where it runs
 
-Notes run on two testnets, **Robinhood Chain testnet** (chain id 46630) and **Base Sepolia** (chain id 84532). Each
-note lives on one of them, its home chain: issuance, subscriptions, the note's ERC-20 units, the escrow, coupons,
-redemption, default, and every Chainlink CRE report (written through the chain's KeystoneForwarder; with the CRE
-simulator, through its MockKeystoneForwarder) happen there. Mainnets are only read, for prices.
+Notes run on three EVM testnets: **Robinhood Chain testnet** (chain id 46630), **Base Sepolia** (84532) and **BNB Chain
+testnet** (97). Each note lives on one of them, its home chain: issuance, subscriptions, the note's ERC-20 units, the
+escrow, coupons, redemption, default, and every Chainlink CRE report (written through the chain's KeystoneForwarder;
+with the CRE simulator, through its MockKeystoneForwarder) happen there. **Solana devnet** is not a home chain: it
+holds collateral for Base notes and is where a Solana investor buys and is paid. Mainnets are only read, for prices.
 
-| What | Robinhood Chain testnet | Base Sepolia |
-|---|---|---|
-| Notes (FlowEngine, NotesLens, NoteToken) | `deployments/robinhood-testnet.json` | `deployments/base-sepolia.json` (deployment pending) |
-| Cash | Paxos USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` (6 decimals) | Circle USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 decimals) |
-| Collateral in the note | USDG, WETH (`0x7943…52Fa`, the chain's bridge WETH), Robinhood's TSLA, AMZN, AMD and PLTR stock tokens | USDC, WETH (`0x4200…0006`, the OP Stack predeploy) |
-| Collateral locked on the other chain (receipts via CCIP) | USDC.base, WETH.base | USDG.rh, WETH.rh, TSLA.rh, AMZN.rh, AMD.rh, PLTR.rh |
-| Physical delivery | TSLA, AMZN, AMD, PLTR or WETH (for ETH) | WETH (for ETH) |
+| What | Robinhood Chain testnet | Base Sepolia | BNB Chain testnet | Solana devnet |
+|---|---|---|---|---|
+| Notes (FlowEngine, NotesLens, NoteToken) | `deployments/robinhood-testnet.json` | `deployments/base-sepolia.json` | `deployments/bnb-testnet.json` | none: a Base note is sold here through the hub (`deployments/solana/devnet.json`) |
+| Cash | Paxos USDG (6 decimals) | Circle USDC (6 decimals) | notes.markets' test USDT (18 decimals) | Circle's devnet USDC |
+| Stock tokens | Robinhood's TSLA, AMZN, AMD, PLTR | stand-ins for Coinbase's B20 tokens: TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc | stand-ins for Binance's bStocks: TSLAB, NVDAB, AAPLB, MSFTB, AMZNB, GOOGLB, METAB | a test copy of TSLAx (xStocks) |
+| Other collateral in the note | USDG, WETH | USDC, WETH | USDT | |
+| Collateral locked on another chain (receipts via CCIP) | from Base and BNB Chain | from Robinhood Chain, BNB Chain and Solana | from Robinhood Chain and Base | |
+| Physical delivery | TSLA, AMZN, AMD, PLTR or WETH | the B20 stand-ins or WETH | the bStock stand-ins | |
+
+Every address, and what has actually run on each network, is in [STATUS.md](STATUS.md).
 
 All collateral is valued by Chainlink after a haircut (default 100% for dollars, 70% ETH, 60% stocks), the same
 whether it is pledged locally or locked on the other chain.
@@ -42,6 +49,7 @@ whether it is pledged locally or locked on the other chain.
 | What | Where |
 |---|---|
 | Equity prices | Chainlink feeds on Robinhood Chain mainnet (TSLA, AMZN, AMD, PLTR, NVDA, AAPL, SPY, META, MSFT, GOOGL, COIN), read by CRE over its HTTP capability (JSON-RPC `eth_call`) |
+| Binance's stock tokens as underlyings (BNB Chain) | Atlas's on-chain price of the token, written only when CoinMarketCap's price agrees ([ATLAS-CMC.md](ATLAS-CMC.md)) |
 | Crypto prices | Chainlink ETH/USD, BTC/USD, SOL/USD on Ethereum mainnet |
 | Cash-settled only | BTC (synthetic), SOL, NVDA, AAPL and the other stocks with no token on the note's chain (every stock on Base); NFLX is held only (no feed) |
 
@@ -103,8 +111,10 @@ units are ERC-20s (`NoteToken`, verified-only transfers). Payouts through one ac
 hash receipt per claim, push opt-in; a coupon report costs about 393k gas for 10 or 1,000 holders. Custom errors,
 `ReentrancyGuard`, `SafeERC20`, `Ownable2Step`, `Pausable`. Reports accepted only from the forwarder, every oracle
 value bounds-checked. Every product timeline is checked against the reference payoff in Foundry. The same engine runs
-on both chains. The cross-chain contracts (`HomeGateway`, `RemoteVault`, `RemoteReceipt`) carry collateral between
-them, one gateway–vault pair per direction, tested on Chainlink Local and on forks of both chains' real CCIP routers.
+on all three EVM chains. The cross-chain contracts (`HomeGateway`, `RemoteVault`, `RemoteReceipt`) carry collateral
+between them, one gateway–vault pair per direction, tested on Chainlink Local and on forks of the chains' real CCIP
+routers; `HomeGatewayV3` and the `notes_vault` program do the same for Solana, and `NoteHub` with the `notes_access`
+program sells a note to Solana investors ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).
 
 **Issuer behaviour, on the engine** (`forge test`; each timeline replayed and every holder's cash, delivered tokens
 and collateral checked against the reference `simulateNote`):
@@ -122,16 +132,24 @@ and collateral checked against the reference `simulateNote`):
 
 ## Evidence
 
-A fresh FlowEngine and NotesLens are deployed on Robinhood Chain testnet for this build ([DEPLOY.md](DEPLOY.md)); the
-transactions of the first notes run on it go into `docs/evidence.json` and onto the landing page
-(`scripts/landing-proof.ts`). The Base Sepolia engine and the two cross-chain pairs are scripted and rehearsed on
-forks, and are deployed once the deployer is funded on Base Sepolia.
+Notes have run from issuance to their end on all three EVM testnets, every price and payment written by Chainlink
+CRE, and a Base note has been sold to and paid out on Solana. The full record, with transactions, is in
+[STATUS.md](STATUS.md). In short:
 
-The same engine design already ran notes start to finish on public testnets, every price and payment written by
-Chainlink CRE, in the earlier builds: a TSLA/NVDA worst-of phoenix on Robinhood Chain testnet (autocalled at
-observation 2, 1.050 per unit) and an ETH/BTC phoenix on another testnet (held to maturity, 1.075 per unit). Their
-transactions are in [archive/evidence.json](archive/evidence.json), and the cross-chain proof (TSLA locked on
-Robinhood Chain backing a note on another chain) in [CROSS-CHAIN.md](CROSS-CHAIN.md).
+- **Robinhood Chain testnet** (engine live since 2026-10-25): notes on TSLA/NVDA and ETH/BTC in USDG; one held to
+  maturity, one called early, and the missed-payment path, where the note defaults and holders are paid from the
+  collateral.
+- **Base Sepolia** (2026-11-07): notes on TSLA backed by TSLAx locked on Solana and by TSLAc on Base; a clean
+  redemption, a default paid in the collateral, and both kinds of payout claimed from Solana.
+- **BNB Chain testnet** (2026-11-17): notes on Binance's stock tokens, priced by Atlas and checked against
+  CoinMarketCap.
+- **Solana devnet** (2026-12-03): TSLAx locked and released through Chainlink's router; subscriptions and claims
+  through the hub.
+
+The earlier builds ran the same engine design on public testnets too: a TSLA/NVDA worst-of phoenix on Robinhood Chain
+testnet (autocalled at observation 2, 1.050 per unit) and an ETH/BTC phoenix on another testnet (held to maturity,
+1.075 per unit). Their transactions are in [archive/evidence.json](archive/evidence.json), and the first cross-chain
+proof (TSLA locked on Robinhood Chain backing a note on another chain) in [CROSS-CHAIN.md](CROSS-CHAIN.md).
 
 ## Honest limits
 
@@ -141,8 +159,9 @@ Robinhood Chain backing a note on another chain) in [CROSS-CHAIN.md](CROSS-CHAIN
   the keeper reads note state at the latest block; the engine re-checks every step on-chain.
 - **No CRE on Robinhood Chain mainnet** yet: CRE cannot write there. A fallback keeper (off by default, labelled on
   every report, `services/keeper-fallback`) exists for chains CRE doesn't reach.
-- **Testnet assets.** Only real tokens: cash is Paxos testnet USDG on Robinhood Chain and Circle testnet USDC on
-  Base; ETH collateral and delivery is each chain's canonical WETH; Robinhood's TSLA, AMZN, AMD and PLTR are
+- **Testnet assets.** Real testnet tokens where they exist, labelled stand-ins where they do not (the stock tokens
+  on Base Sepolia and BNB Chain testnet, BNB Chain's USDT, TSLAx on Solana devnet): cash is Paxos testnet USDG on
+  Robinhood Chain and Circle testnet USDC on Base; ETH collateral and delivery is each chain's canonical WETH; Robinhood's TSLA, AMZN, AMD and PLTR are
   collateral and deliverable on Robinhood Chain, and collateral for Base notes when locked there (NFLX is held only:
   no feed). Paxos, Circle and the stock tokens' issuer can pause, freeze or seize ([SECURITY.md](SECURITY.md)). BTC is
   synthetic (priced, cash-settled).
@@ -170,8 +189,8 @@ Robinhood Chain backing a note on another chain) in [CROSS-CHAIN.md](CROSS-CHAIN
 ## What's next
 
 1. Audit and hardening on testnet.
-2. First issuers on Robinhood's stock tokens: raise USDG against TSLA without selling it.
-3. Live notes on Base backed by Robinhood's stock tokens locked on Robinhood Chain ([CROSS-CHAIN.md](CROSS-CHAIN.md));
-   more asset chains are configuration (a vault and a wire step each).
-4. Compliance layer and distribution partners; mainnet once Chainlink CRE can write to Robinhood Chain mainnet and
-   the audit is in place.
+2. First issuers on real stock tokens: raise dollars against a stock without selling it.
+3. Desks on the EVM chains, so an investor on Robinhood Chain or BNB Chain can buy a note that lives on Base, as a
+   Solana investor can today ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).
+4. Compliance layer and distribution partners; mainnet once the audit is in place and Chainlink CRE can write where
+   the note lives.

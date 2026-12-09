@@ -1,8 +1,11 @@
 # BNB Chain: the third note chain, and Binance's bStocks
 
-**Status: built and tested; not deployed.** Notes can run on BNB Chain testnet (chain id 97) as they do on Robinhood
-Chain testnet and Base Sepolia, and Binance's bStocks (tokenized US stocks, launched on BNB Chain mainnet in June 2026)
-can back notes on any of the three chains. Deploying needs tBNB for the deployer (below).
+**Status: live on BNB Chain testnet since 2026-11-17** (records: `deployments/bnb-testnet.json`,
+`deployments/bnb-stocks/bnb-testnet.json`, `deployments/crosschain/bnb-testnet.json`; what has run on it:
+[STATUS.md](STATUS.md)). Notes run on BNB Chain testnet (chain id 97) as they do on Robinhood Chain testnet and Base
+Sepolia, and Binance's bStocks (tokenized US stocks, launched on BNB Chain mainnet in June 2026) can back notes on any
+of the three chains. Notes on the stock tokens themselves are priced by Atlas and checked against CoinMarketCap
+([ATLAS-CMC.md](ATLAS-CMC.md)).
 
 ## What is on BNB Chain testnet
 

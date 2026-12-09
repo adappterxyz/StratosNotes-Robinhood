@@ -1,5 +1,10 @@
 # Deploy runbook: Robinhood Chain testnet and Base Sepolia, notes.markets
 
+> **Scope.** This runbook covers Robinhood Chain testnet and Base Sepolia. BNB Chain testnet is in
+> [BNB-CHAIN.md](BNB-CHAIN.md) (`scripts/deploy-bnb.sh`), Solana devnet in [SOLANA.md](SOLANA.md) and
+> `solana/README.md`, and the hub that sells a Base note to Solana in §4b below. What is deployed and what has run on
+> each network: [STATUS.md](STATUS.md).
+
 > **Networks: Robinhood Chain testnet (chain id 46630) and Base Sepolia (chain id 84532).** Each note is issued,
 > collateralised, observed and paid on its own chain; collateral can also stay locked on the other chain
 > (docs/CROSS-CHAIN.md). Chainlink runs through the CRE simulator (`cre workflow simulate --broadcast` against each
@@ -199,6 +204,29 @@ The seed needs the deployer funded as in §1: USDG for collateral, payments and 
 stock tokens an equity note pledges or reserves for physical delivery. The demo investor autopilot
 (`scripts/demo-investor.ts`) needs its own key with ETH and USDG (docs/DEMO-AUTOMATION.md).
 
+## 4b. The hub, the Solana bots and the builder code
+
+```bash
+bash scripts/deploy-hub.sh                             # NoteHub, its HomeGatewayV3 and the USDC route on Base Sepolia
+(cd solana && npx tsx scripts/access.ts set-home <hub gateway>)   # point notes_access on Solana devnet at it
+pm2 start ops/ecosystem.config.cjs                     # also starts the Solana settler, access and faucet bots
+```
+
+- **A redeployed hub is a new hub.** `scripts/deploy-hub.sh` writes the addresses to `access.home` in
+  `deployments/solana/devnet.json`; the Solana program must be pointed at the new gateway (`set-home`) and
+  `deployments/server/api.json` regenerated (`npx tsx scripts/server-config.ts`). Notes sponsored at the old hub stay
+  there. The hub with in-kind claims has been live since 2026-12-08.
+- **Opening a note to Solana**, from the issuer's key: `npx tsx scripts/hub.ts sponsor <pid>`, `float <pid> <amount>`,
+  `open <pid> <cap> +<minutes>`, later `proceeds <pid> <Solana address>` (set `CHAIN=base-sepolia`, `RPC` and a recent
+  `FROM_BLOCK`). The note page's "Open this note to Solana" panel does the same from a wallet.
+- **Solana bots** (pm2, in `solana/`): `sn-rh-solana-settler` pays out the collateral vault's inbox,
+  `sn-rh-solana-access` applies the hub's messages (OPEN, CONFIRMED, PROCEEDS) and `sn-rh-solana-faucet` mints test
+  TSLAx to a wallet that asks on-chain, once a day.
+- **Base builder code.** Every transaction on Base Sepolia sent by the app, the issuer bot, `scripts/hub.ts` and the
+  fallback keeper ends with the ERC-8021 suffix of `BASE_BUILDER_CODE` (`packages/core/src/builder-code.ts`).
+  `VITE_BUILDER_CODE` at build time replaces it for the app and `BUILDER_CODE` for the scripts; empty sends none. CRE's
+  own reports cannot carry it.
+
 ## 5. Record the evidence
 
 After a seeded note completes, add its transactions to `docs/evidence.json` (`runs`, chain `robinhood-testnet`; see
@@ -211,6 +239,15 @@ docs/OVERVIEW.md, then `npm run deploy` again so the landing proof data picks th
   engine as a legacy one (`deployments/archive/v<N>/robinhood-testnet.json`: scripts/server-config.ts serves it as
   `legacyEngines`, indexed under `robinhood-testnet-v<N>`, and `LEGACY=v<N> npx tsx scripts/cre-config.ts staging`
   keeps the keeper on it), or reset the read model again with `web/reset/0000_robinhood_reset.sql`.
+- **The issuer bot must be faster than the funding window.** Reading a note scans its events from the block it was
+  created in, about 20 s per note on a public Base Sepolia RPC. Before 2026-12-09 it scanned from the engine's
+  deployment block, about 4.5 minutes per note, and a note with a five minute window defaulted with the money in the
+  issuer's wallet. Keep a demo note's payment lag plus grace well above one bot pass.
+- **Public RPCs prune old logs.** publicnode's Base Sepolia refuses `eth_getLogs` before block 56,000,000 ("pruned
+  history unavailable"); `scanLogs` starts at the first block the RPC names. A freshly started bot takes about three
+  minutes on its first pass while it catches up.
+- **CRE login expires.** When the keeper log shows `authentication required`, run `cre login` on the server and
+  restart nothing: the next tick picks it up. While it is logged out no price is written and deadlines pass.
 - **Email:** alerts go out through the `EMAIL` binding (Cloudflare Email Service) when `EMAIL_SENDING` is `on`;
   otherwise the outbox fills and nothing is sent (docs/NOTIFICATIONS.md).
 - **Limits per cron run** (services/edge/src/scheduled.ts): ≤ 800 D1 queries of the 1,000 allowed, ≤ 700 RPC calls

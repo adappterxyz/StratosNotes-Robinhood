@@ -9,7 +9,7 @@ decimals and B20 reads, and the same multiplier as the real token. They have no 
 from a public rate-limited faucet. Everything that names them reads its addresses from one place, so moving to Base
 mainnet is a change of addresses (below).
 
-What a Base note can do with them, once deployed:
+What a Base note can do with them:
 
 - **Pledge** TSLAc, AMZNc, NVDAc, AAPLc, MSFTc or METAc as collateral, valued with Chainlink's per-token feed (60%
   default haircut, like Robinhood's stock tokens).
@@ -151,13 +151,14 @@ with its TSLAc collateral going to the holders.
 claim, one claim per account per token per day, at most 10,000 of each token per UTC day across everyone (deploy
 defaults `DRIP`, `COOLDOWN`, `DAILY_CAP`). It is a minter of each stand-in and holds nothing. `NOTICE()` says what the
 tokens are. Core: `BASE_STOCK_FAUCET`, `b20FaucetAbi`, and `STOCK_TOKEN_FAUCETS['base-sepolia']` (its BaseScan
-write-contract page) once deployed. The app shows Robinhood's faucet as a link; a "claim" button for this one is an
+write-contract page). The app shows Robinhood's faucet as a link; a "claim" button for this one is an
 app change left to the app (the ABI is exported).
 
 ## Where the addresses live
 
 `packages/core/src/products/base-stocks.deployed.ts` (`BASE_SEPOLIA_STOCKS`): every token, multiplier feed and the
-faucet, the zero placeholder (`NOT_DEPLOYED`) until the deploy writes them. While a stand-in is a placeholder it is
+faucet, written by the deploy on 2026-11-16. A stand-in that is not deployed holds the zero placeholder
+(`NOT_DEPLOYED`); while it does, it is
 known by symbol, key and decimals (so the terms and the compiler know it) but:
 
 - not served (`EXTERNAL_TOKENS`, `realTokens`: the API's and the app's token lists skip it);
