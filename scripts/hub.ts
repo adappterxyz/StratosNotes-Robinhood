@@ -18,7 +18,15 @@
 import { readFileSync } from 'node:fs';
 import { createPublicClient, createWalletClient, defineChain, erc20Abi, http, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { planHubFlush, solanaAccessOf, solanaToBytes32, toBase, dec, type SolanaDeployment } from '@sn/core';
+import {
+  builderSuffixFor,
+  planHubFlush,
+  solanaAccessOf,
+  solanaToBytes32,
+  toBase,
+  dec,
+  type SolanaDeployment,
+} from '@sn/core';
 import { CHAINS, EvmAdapter, engineAbi, noteId, type ChainInfo } from '@sn/sdk';
 import { hubAbi } from './hub-duties';
 
@@ -60,7 +68,12 @@ const adapter = new EvmAdapter(info, client as never, {
 });
 const send = async (req: Record<string, unknown>, label: string) => {
   const me = account();
-  const wallet = createWalletClient({ chain, account: me, transport: http(rpc) });
+  const wallet = createWalletClient({
+    chain,
+    account: me,
+    transport: http(rpc),
+    dataSuffix: builderSuffixFor(dep.chainId, process.env.BUILDER_CODE),
+  });
   const hash = await wallet.writeContract(req as never);
   const r = await client.waitForTransactionReceipt({ hash });
   if (r.status !== 'success') throw new Error(`${label}: reverted (${hash})`);

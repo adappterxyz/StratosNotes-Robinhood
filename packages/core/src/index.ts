@@ -31,3 +31,4 @@ export * from './notify';
 export * from './crosschain';
 export * from './solana-vault';
 export * from './solana-access';
+export * from './builder-code';

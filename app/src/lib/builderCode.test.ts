@@ -26,7 +26,8 @@ describe('builder code', () => {
     expect(builderSuffixFor(8453, ' bc_b7k3p9da ')).toBe(SUFFIX);
     expect(builderSuffixFor(46630, 'bc_b7k3p9da')).toBeUndefined();
     expect(builderSuffixFor(84532, '')).toBeUndefined();
-    expect(builderSuffixFor(84532, undefined)).toBeUndefined();
+    // No code given: notes.markets' own (bc_ek66jx54), as ox's Attribution.toDataSuffix encodes it.
+    expect(builderSuffixFor(84532)).toBe('0x62635f656b36366a7835340b0080218021802180218021802180218021');
   });
 
   it('a wallet client with the code appends it to the calldata it sends', async () => {

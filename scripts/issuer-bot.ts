@@ -85,6 +85,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
+  builderSuffixFor,
   CHAIN_TOKENS,
   collateralSymbolOfAsset,
   dec,
@@ -141,7 +142,13 @@ const chain = defineChain({
 });
 const client = createPublicClient({ chain, transport: http(rpc) });
 const account = privateKeyToAccount(keyHex());
-const wallet = createWalletClient({ chain, account, transport: http(rpc) });
+// On a Base chain every transaction carries the builder code (BUILDER_CODE replaces it; empty sends none).
+const wallet = createWalletClient({
+  chain,
+  account,
+  transport: http(rpc),
+  dataSuffix: builderSuffixFor(chainId, process.env.BUILDER_CODE),
+});
 const info: ChainInfo = Object.values(CHAINS).find((c) => c.chainId === chainId) ?? { ...CHAINS.local, chainId };
 const engine = env('ENGINE') as Address;
 const lens = env('LENS') as Address;

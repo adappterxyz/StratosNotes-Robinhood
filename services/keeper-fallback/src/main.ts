@@ -28,7 +28,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { EVM_FEED_CHAINS, HTTP_FEED_CHAINS, type FeedReadAt } from '@sn/core';
+import { builderSuffixFor, EVM_FEED_CHAINS, HTTP_FEED_CHAINS, type FeedReadAt } from '@sn/core';
 import { runOnce } from './keeper';
 
 interface FileConfig {
@@ -55,7 +55,12 @@ const chain = defineChain({
   rpcUrls: { default: { http: [fc.chain.rpc] } },
 });
 const client = createPublicClient({ chain, transport: http(fc.chain.rpc) }) as PublicClient;
-const wallet = createWalletClient({ chain, account, transport: http(fc.chain.rpc) });
+const wallet = createWalletClient({
+  chain,
+  account,
+  transport: http(fc.chain.rpc),
+  dataSuffix: builderSuffixFor(fc.chain.chainId, process.env.BUILDER_CODE),
+});
 const feedRpcs = {
   ...Object.fromEntries(Object.entries(EVM_FEED_CHAINS).map(([k, c]) => [k, c.rpc])),
   ...Object.fromEntries(Object.entries(HTTP_FEED_CHAINS).map(([k, c]) => [k, c.rpc])),
