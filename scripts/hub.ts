@@ -10,7 +10,8 @@
  *   npx tsx scripts/hub.ts proceeds <pid> <spoke address>  claim investment: paid to that address on the spoke
  *   npx tsx scripts/hub.ts flush                           send the hub's queued answers
  *   npx tsx scripts/hub.ts owed <pid> <spoke address>      what a holder on the spoke can claim, per asset
- * CHAIN (default base-sepolia) names deployments/<chain>.json; the hub, the spoke's selector and the cash come
+ * SPOKE=<chain> (e.g. bnb-testnet) names an EVM spoke from deployments/spokes/<CHAIN>.json; without it the spoke is
+ * Solana. CHAIN (default base-sepolia) names deployments/<chain>.json; the hub, the spoke's selector and the cash come
  * from deployments/solana/<CLUSTER>.json (default devnet), or the file SOLANA_RECORD names (a fork's own hub). RPC overrides the chain's; FROM_BLOCK says where the
  * note's events start (default: the engine's deployment, slow on a public RPC). The key is ISSUER_KEY_FILE
  * (default .keys/deployer.json), never printed.
@@ -39,7 +40,15 @@ const record = process.env.SOLANA_RECORD
 const access = solanaAccessOf(record);
 if (!access || record.home.chain !== chainKey) throw new Error(`no hub for ${chainKey} in the Solana record`);
 const hub = access.home.hub as Address;
-const selector = BigInt(record.solana.selector);
+// SPOKE names an EVM spoke of this hub (deployments/spokes/<chain>.json); without it the spoke is Solana.
+const spokeKey = process.env.SPOKE;
+const evmSpoke = spokeKey
+  ? read<{ spokes: Record<string, { selector: string; cashDecimals: number }> }>(`deployments/spokes/${chainKey}.json`)
+      .spokes[spokeKey]
+  : undefined;
+if (spokeKey && !evmSpoke) throw new Error(`no spoke ${spokeKey} for ${chainKey} in deployments/spokes`);
+const selector = BigInt(evmSpoke?.selector ?? record.solana.selector);
+const spokeDecimals = evmSpoke?.cashDecimals ?? 6;
 const info: ChainInfo = Object.values(CHAINS).find((c) => c.chainId === dep.chainId)!;
 const RPCS: Record<string, string> = {
   'base-sepolia': 'https://sepolia.base.org',
@@ -89,7 +98,12 @@ const cashOf = async (pid: bigint) => {
 };
 const fmt = (n: bigint, d: number) => (Number(n) / 10 ** d).toString();
 /** A Solana wallet (base58) or 32 bytes of hex, as the hub names a spoke address. */
-const spokeAddress = (a: string): Hex => (/^0x[0-9a-fA-F]{64}$/.test(a) ? (a as Hex) : solanaToBytes32(a));
+const spokeAddress = (a: string): Hex =>
+  /^0x[0-9a-fA-F]{64}$/.test(a)
+    ? (a as Hex)
+    : /^0x[0-9a-fA-F]{40}$/.test(a)
+      ? (`0x${'00'.repeat(12)}${a.slice(2)}` as Hex)
+      : solanaToBytes32(a);
 
 /** The CCIP fee of one hub message to the spoke now (every hub message is 224 bytes); the excess sent comes back. */
 const messageFee = () =>
@@ -180,7 +194,8 @@ if (cmd === 'status') {
   const closesAt = args[2].startsWith('+')
     ? BigInt(Math.floor(Date.now() / 1000) + Number(args[2].slice(1)) * 60)
     : BigInt(args[2]);
-  const price = BigInt(process.env.PRICE ?? c.unitPrice);
+  // The same number of dollars per unit, in the spoke cash's own decimals.
+  const price = BigInt(process.env.PRICE ?? (c.unitPrice * 10n ** BigInt(spokeDecimals)) / 10n ** BigInt(c.decimals));
   const fee = await messageFee();
   const r = await send(
     {
@@ -190,7 +205,7 @@ if (cmd === 'status') {
       args: [pid, selector, price, cap, closesAt],
       value: (fee * 12n) / 10n,
     },
-    `note ${pid} opened on the spoke: ${cap} unit(s) at ${fmt(price, 6)}, closing ${new Date(Number(closesAt) * 1000).toISOString()}`,
+    `note ${pid} opened on the spoke: ${cap} unit(s) at ${fmt(price, spokeDecimals)}, closing ${new Date(Number(closesAt) * 1000).toISOString()}`,
   );
   console.log(`CCIP: https://ccip.chain.link/tx/${r.transactionHash}`);
 } else if ((cmd === 'float' || cmd === 'unfloat') && pid !== undefined) {
@@ -231,7 +246,7 @@ if (cmd === 'status') {
       args: [pid, selector, spokeAddress(args[1])],
       value: ((await messageFee()) * 12n) / 10n,
     },
-    `claiming ${fmt(proceeds, 6)} raised on the spoke to ${args[1]}`,
+    `claiming ${fmt(proceeds, spokeDecimals)} raised on the spoke to ${args[1]}`,
   );
   console.log(`CCIP: https://ccip.chain.link/tx/${r.transactionHash}`);
 } else if (cmd === 'flush') {
