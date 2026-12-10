@@ -1,0 +1,28 @@
+{
+  "home": {
+    "chain": "base-sepolia",
+    "chainId": 84532,
+    "selector": "10344971235874465080",
+    "gateway": "0xc74EA0510B94a1c32660FbBd4ac74073F432599E",
+    "hub": "0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2",
+    "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a"
+  },
+  "spokes": {
+    "bnb-testnet": {
+      "chainId": 97,
+      "selector": "13264668187771770619",
+      "cash": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+      "cashDecimals": 18,
+      "desk": "0x09f4688404b2b695DD8cDa9f3Aa67Da5A7f0A4c4",
+      "route": "0xedfF29F269A7E57b7546811f50B04Db2eC17fD07",
+      "block": 147682872,
+      "homeRoute": "0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73",
+      "homeRouteBlock": 69968353,
+      "feeFlat": "100000",
+      "feeBps": 0,
+      "floatWei": "50000000000000000000",
+      "homeRouteNativeWei": "4000000000000000"
+    }
+  }
+}
