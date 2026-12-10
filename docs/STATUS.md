@@ -72,7 +72,7 @@ Underlyings are share prices from Chainlink's feeds unless said otherwise. "Call
 | 1 | 2026-12-06 | TSLA, NVDA (worst of) | TSLAx locked on Solana | 10 units: 7 on Base, 3 to Solana | Coupon 1 paid; payment 2 missed (the issuer's wallet was short), default, holders paid in the collateral |
 | 2 | 2026-12-08 | TSLA | TSLAx locked on Solana | 12 units: 7 on Base, 5 to Solana | Payment 1 missed (the issuer bot was too slow, below), default, holders paid in the collateral. The Solana holder's 0.01410175 TSLAx was paid on Solana (tx `25JfjN8yzcQX8m1PsJfMuEWYU1bBnmkxQ8LZQEPyNGzSFQNSmbF5BAphBaXprZ6xj7V7JR1Ref2t9AiZ6kQ1xLcp`) |
 | 3 | 2026-12-09 | TSLA | TSLAx locked on Solana | 8 units: 3 on Base, 5 to Solana | Coupon 1 paid, called at check 2 and repaid in full (1.05 per unit), collateral returned to the issuer on Solana (redemption tx `0xdf86b7ad2dfca1afd1e87f29d14fda1c23d16a3fb224e113591e672e2cea2cb4`). The Solana holder claimed 5.25 USDC and received 5.15 on Solana after the route's 0.10 fee |
-| 4 | 2026-12-09 | TSLA | TSLAc pledged on Base | 3 units on Base | Running at the time of writing. The first Base note backed by a B20 stand-in, and the first sent with the Base builder code |
+| 4 | 2026-12-09 | TSLA | TSLAc pledged on Base | 3 units on Base | Called early at check 2 on 10 Dec: each unit was paid 1.05 USDC (two 0.025 coupons and the 1.00 principal), and the 0.5 TSLAc was released to the issuer. The first Base note backed by a B20 stand-in, and the first sent with the Base builder code |
 
 ### Robinhood Chain testnet
 
