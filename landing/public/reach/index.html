@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Where a note can reach · notes.markets</title>
+<meta name="description" content="Pick where a note lives, where its collateral sits and where the investor is, and see what works today on testnets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<style>
+/* The landing's language: white ground, Ink type, one Signal accent, mono labels, 1px lines. Light only, like the
+   landing and the deck: every colour is set explicitly. The record behind this page is docs/STATUS.md. */
+:root {
+  --ink: #0E1116; --signal: #12A971; --signal-ink: #0B7A52; --signal-wash: #E8F6F0;
+  --slate: #4A5060; --paper: #F4F5F7; --white: #FFFFFF; --muted: #646B78;
+  --border: #E3E5EA; --border-strong: #CBD0D8;
+  --amber: #9A6200; --amber-wash: #FBF1DC; --down: #C9363B; --off-wash: #EEF0F3;
+  --font-display: "Geist", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-display); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+a { color: var(--signal-ink); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 72px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 40px; }
+.wordmark { white-space: nowrap; font-weight: 700; font-size: 20px; letter-spacing: -0.035em; color: var(--ink); text-decoration: none; }
+.wordmark i { display: inline-block; width: .22em; height: .22em; background: var(--signal); margin: 0 .06em; }
+.wordmark span { font-weight: 400; }
+.asof { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; text-wrap: balance; }
+.lede { margin-top: 14px; max-width: 62ch; color: var(--slate); font-size: 17px; }
+
+.panel { margin-top: 32px; background: var(--white); border: 1px solid var(--border); }
+.pick { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: center; padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.pick .q { font-size: 15px; font-weight: 600; }
+.pick .q small { display: block; font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opts button { padding: 9px 14px; background: var(--white); border: 1px solid var(--border-strong); border-radius: 999px; font-size: 14px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.opts button:hover { border-color: var(--ink); }
+.opts button[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.live { background: var(--signal); }
+.dot.built { background: #D99A1C; }
+.dot.none { background: var(--border-strong); }
+
+/* the picture: collateral -> note <- investor */
+.flow { display: grid; grid-template-columns: 1fr 56px 1fr 56px 1fr; align-items: stretch; padding: 28px 24px; gap: 0; }
+.node { border: 1px solid var(--border-strong); padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.node.home { border-color: var(--ink); border-width: 2px; padding: 15px; }
+.node .role { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.node .chain { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+.node p { font-size: 14px; color: var(--slate); }
+.node.off { background: var(--off-wash); border-style: dashed; }
+.node.off .chain { color: var(--muted); }
+.link { display: grid; place-items: center; position: relative; }
+.link::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--ink); }
+.link.built::before { border-top: 2px dashed #D99A1C; }
+.link.none::before { border-top: 2px dotted var(--border-strong); }
+.link.live::before { border-top-color: var(--signal); }
+.link span { position: relative; background: var(--white); font-family: var(--font-mono); font-size: 11px; padding: 2px 4px; color: var(--muted); }
+.link.none span { color: var(--down); font-weight: 600; }
+
+.verdict { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+.verdict > div { padding: 20px 24px; }
+.verdict > div + div { border-left: 1px solid var(--border); }
+.verdict h2 { font-size: 13px; font-family: var(--font-mono); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.verdict p { font-size: 15px; color: var(--ink); }
+.verdict p + p { margin-top: 8px; color: var(--slate); font-size: 14px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-bottom: 10px; white-space: nowrap; }
+.badge.live { background: var(--signal-wash); color: var(--signal-ink); }
+.badge.built { background: var(--amber-wash); color: var(--amber); }
+.badge.none { background: var(--off-wash); color: var(--slate); }
+.sum { padding: 16px 24px; border-top: 1px solid var(--border); font-size: 16px; font-weight: 500; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.sum .badge { margin: 0; }
+
+section.all { margin-top: 48px; }
+section.all h2 { font-size: 22px; letter-spacing: -0.02em; font-weight: 600; }
+section.all > p { color: var(--slate); margin-top: 6px; max-width: 68ch; }
+.scroll { overflow-x: auto; margin-top: 16px; background: var(--white); border: 1px solid var(--border); }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14px; }
+th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+thead th { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+tbody th { font-weight: 600; white-space: nowrap; }
+td .badge { margin: 0; }
+td small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+td.on, th.on { background: var(--signal-wash); }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--slate); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+footer { margin-top: 48px; font-size: 13px; color: var(--muted); max-width: 72ch; }
+
+@media (max-width: 760px) {
+  .pick { grid-template-columns: 1fr; gap: 10px; }
+  .flow { grid-template-columns: 1fr; }
+  .link { height: 40px; }
+  .link::before { left: 50%; right: auto; top: 0; bottom: 0; border-top: 0 !important; border-left: 2px solid var(--ink); }
+  .link.live::before { border-left-color: var(--signal); }
+  .link.built::before { border-left: 2px dashed #D99A1C; }
+  .link.none::before { border-left: 2px dotted var(--border-strong); }
+  .verdict { grid-template-columns: 1fr; }
+  .verdict > div + div { border-left: 0; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="wordmark" href="/">notes<i></i><span>markets</span></a>
+    <span class="asof">Testnets only · as of 10 Dec 2026</span>
+  </header>
+
+  <h1>Where a note can reach</h1>
+  <p class="lede">A note lives on one chain. Its collateral and its investors can be somewhere else. Pick the three
+  places below to see what happens, and whether it has run live, is only deployed, or does not exist yet.</p>
+
+  <div class="panel">
+    <div class="pick">
+      <div class="q"><small>Step 1</small>Where does the note live?</div>
+      <div class="opts" role="radiogroup" aria-label="Where the note lives" data-k="home"></div>
+    </div>
+    <div class="pick">
+      <div class="q"><small>Step 2</small>Where is the collateral?</div>
+      <div class="opts" role="radiogroup" aria-label="Where the collateral is" data-k="col"></div>
+    </div>
+    <div class="pick">
+      <div class="q"><small>Step 3</small>Where is the investor?</div>
+      <div class="opts" role="radiogroup" aria-label="Where the investor is" data-k="inv"></div>
+    </div>
+
+    <div class="flow" aria-hidden="true">
+      <div class="node" id="n-col"><span class="role">Collateral</span><span class="chain"></span><p></p></div>
+      <div class="link" id="l-col"><span></span></div>
+      <div class="node home" id="n-home"><span class="role">The note</span><span class="chain"></span><p></p></div>
+      <div class="link" id="l-inv"><span></span></div>
+      <div class="node" id="n-inv"><span class="role">Investor</span><span class="chain"></span><p></p></div>
+    </div>
+
+    <div class="verdict" aria-live="polite">
+      <div id="v-col"></div>
+      <div id="v-inv"></div>
+    </div>
+    <div class="sum" id="sum" aria-live="polite"></div>
+  </div>
+  <div class="legend">
+    <span><i class="dot live"></i>Run live on testnet</span>
+    <span><i class="dot built"></i>Deployed and tested, no live note yet</span>
+    <span><i class="dot none"></i>Not available</span>
+  </div>
+
+  <section class="all">
+    <h2>Where the collateral can be</h2>
+    <p>Rows are where the note lives; columns are where the collateral sits. The highlighted cell is your choice above.</p>
+    <div class="scroll"><table id="t-col"></table></div>
+  </section>
+
+  <section class="all">
+    <h2>Where you can invest and be paid</h2>
+    <p>An investor is paid where they bought. Rows are where the note lives; columns are where the investor is.</p>
+    <div class="scroll"><table id="t-inv"></table></div>
+  </section>
+
+  <footer>
+    Everything here is on testnets, the contracts are not audited, and every wallet in the live runs is a
+    notes.markets test wallet. The record, with every contract address and every note, is
+    <a href="https://github.com/adappterxyz/StratosNotes-Robinhood/blob/main/docs/STATUS.md">docs/STATUS.md</a>;
+    the design for selling a note to other chains is
+    <a href="https://github.com/adappterxyz/StratosNotes-Robinhood/blob/main/docs/HUB-AND-SPOKES.md">docs/HUB-AND-SPOKES.md</a>.
+  </footer>
+</div>
+
+<script>
+const CHAINS = {
+  base: { name: 'Base Sepolia', short: 'Base', cash: 'USDC', stocks: 'TSLAc, AMZNc, NVDAc, AAPLc, MSFTc, METAc (stand-ins for Coinbase’s stock tokens)' },
+  rh: { name: 'Robinhood Chain testnet', short: 'Robinhood Chain', cash: 'USDG', stocks: 'TSLA, AMZN, AMD, PLTR (Robinhood’s testnet stock tokens)' },
+  bnb: { name: 'BNB Chain testnet', short: 'BNB Chain', cash: 'test USDT', stocks: 'TSLAB, NVDAB, AAPLB and four more (stand-ins for Binance’s stock tokens)' },
+  sol: { name: 'Solana devnet', short: 'Solana', cash: 'USDC', stocks: 'TSLAx (a test copy of the xStocks token)' },
+};
+const HOMES = ['base', 'rh', 'bnb'];
+const ALL = ['base', 'rh', 'bnb', 'sol'];
+const LABEL = { live: 'Run live', built: 'Deployed, not run live', none: 'Not available' };
+
+// What the collateral leg is, for a note on `home` with collateral on `c`.
+function collateral(home, c) {
+  const H = CHAINS[home], C = CHAINS[c];
+  if (c === home) {
+    const ran = {
+      base: 'Base note 4 pledged 0.5 TSLAc and got it back when the note was called. USDC is accepted too.',
+      rh: 'All five notes pledged USDG. Robinhood’s stock tokens are offered in the app but have not been pledged on the current engine.',
+      bnb: 'Notes here pledged cash (test USDT). The stock stand-ins are offered in the app but have not been pledged in a live note.',
+    }[home];
+    return { s: 'live', short: 'Pledged on the note’s own chain', how: `The issuer pledges tokens straight into the engine on ${H.short}: ${H.stocks}, or ${H.cash}.`, ran, cell: home === 'base' ? 'Stock token and cash' : 'Cash; stock tokens offered' };
+  }
+  if (c === 'sol') {
+    if (home === 'base') return { s: 'live', short: 'Locked on Solana, receipt pledged on Base', how: 'The issuer locks TSLAx in a vault on Solana. A receipt token (TSLAx.sol) is minted on Base about 30 minutes later and pledged to the note. When the note ends the TSLAx is released on Solana.', ran: 'Base notes 1, 2 and 3 were backed this way. After note 2 defaulted, holders were paid in the collateral.', cell: 'TSLAx, Base notes 1 to 3' };
+    return { s: 'none', short: 'No path from Solana', how: `The Solana vault’s receipts are minted on Base only. A note on ${H.short} cannot use collateral locked on Solana.`, ran: 'Use collateral on the note’s own chain, or issue the note on Base.', cell: 'Base notes only' };
+  }
+  return { s: 'built', short: `Locked on ${C.short}, receipt pledged on ${H.short}`, how: `The issuer locks tokens in a vault on ${C.short}. A receipt token is minted on ${H.short} and pledged to the note; it is burned to release the tokens when the note ends.`, ran: 'Deployed for all six pairs of the three EVM chains and tested on forks. It ran on an earlier build; no note on the current engines has used it.', cell: 'Six pairs deployed' };
+}
+
+// What the investor leg is, for a note on `home` bought from `i`.
+function investor(home, i) {
+  const H = CHAINS[home], I = CHAINS[i];
+  if (i === home) return { s: 'live', short: `Pays and is paid in ${H.cash}`, how: `The investor buys in ${H.cash} on ${H.short}. Coupons and the redemption are paid there in ${H.cash}, with no fee. After a default they are paid in the collateral instead.`, ran: { base: 'Four notes sold to Base wallets.', rh: 'Five notes sold on Robinhood Chain.', bnb: 'Six notes sold on BNB Chain.' }[home], cell: `In ${H.cash}, no fee` };
+  if (i === 'sol') {
+    if (home === 'base') return { s: 'live', short: 'Pays and is paid in USDC on Solana', how: 'The issuer opens the note to Solana. The investor pays USDC on Solana and the units are confirmed 45 to 75 minutes later. They claim coupons and the redemption on Solana in USDC, less a 0.10 USDC route fee per claim.', ran: 'Base notes 1, 2 and 3 were bought from Solana. Note 3 paid 5.15 USDC on a 5.25 claim; after note 2 defaulted the holder was paid in TSLAx on Solana.', cell: 'In USDC, 0.10 fee per claim' };
+    return { s: 'none', short: 'Not sold to Solana', how: `The hub that sells a note to another chain is deployed on Base only. A note on ${H.short} cannot be bought from Solana.`, ran: `The investor would have to buy on ${H.short} itself.`, cell: 'Base notes only' };
+  }
+  return { s: 'none', short: `Not sold on ${I.short}`, how: `Selling a note on other EVM chains is designed but not built: there is no desk on ${I.short} for a note that lives on ${H.short}.`, ran: `The investor would have to buy on ${H.short} itself.`, cell: 'Designed, not built' };
+}
+
+const state = { home: 'base', col: 'sol', inv: 'sol' };
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, kids = []) => { const e = Object.assign(document.createElement(tag), props); for (const k of [].concat(kids)) e.append(k); return e; };
+const badge = (s, text) => el('span', { className: `badge ${s}` }, [el('i', { className: `dot ${s}` }), text ?? LABEL[s]]);
+
+function drawPicks() {
+  for (const group of document.querySelectorAll('.opts')) {
+    const k = group.dataset.k;
+    group.replaceChildren(...(k === 'home' ? HOMES : ALL).map((id) => {
+      const s = k === 'home' ? null : (k === 'col' ? collateral : investor)(state.home, id).s;
+      const same = k !== 'home' && id === state.home;
+      const b = el('button', { type: 'button' }, [s ? el('i', { className: `dot ${s}` }) : '', CHAINS[id].short + (same ? ' (same chain)' : '')]);
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(state[k] === id));
+      if (s) b.title = LABEL[s];
+      b.onclick = () => { state[k] = id; draw(); };
+      return b;
+    }));
+  }
+}
+
+function drawFlow(c, i) {
+  const set = (node, chain, text, off) => { const n = $(node); n.classList.toggle('off', off); n.querySelector('.chain').textContent = chain; n.querySelector('p').textContent = text; };
+  set('#n-col', CHAINS[state.col].name, c.short, c.s === 'none');
+  set('#n-home', CHAINS[state.home].name, `Terms, prices and payments, in ${CHAINS[state.home].cash}`, false);
+  set('#n-inv', CHAINS[state.inv].name, i.short, i.s === 'none');
+  const link = (id, v, same) => { const l = $(id); l.className = `link ${v.s}`; l.querySelector('span').textContent = v.s === 'none' ? 'no path' : same ? 'same chain' : v.s === 'live' ? 'live' : 'deployed'; };
+  link('#l-col', c, state.col === state.home);
+  link('#l-inv', i, state.inv === state.home);
+}
+
+function drawVerdict(c, i) {
+  const fill = (id, title, v) => $(id).replaceChildren(el('h2', { textContent: title }), badge(v.s), el('p', { textContent: v.how }), el('p', { textContent: v.ran }));
+  fill('#v-col', 'The collateral', c);
+  fill('#v-inv', 'The investor', i);
+  const rank = { live: 2, built: 1, none: 0 };
+  const worst = rank[c.s] <= rank[i.s] ? c.s : i.s;
+  const text = { live: 'Both sides of this note have run live on testnet.', built: 'This works in code and on forks, but one side has not backed a live note yet.', none: 'This combination is not available today.' }[worst];
+  $('#sum').replaceChildren(badge(worst), text);
+}
+
+function drawTable(id, fn, pick) {
+  const head = el('tr', {}, [el('th', { textContent: 'Note lives on' }), ...ALL.map((a) => el('th', { textContent: a === 'sol' ? 'Solana' : CHAINS[a].short }))]);
+  const rows = HOMES.map((h) => el('tr', {}, [
+    el('th', { textContent: CHAINS[h].short, className: h === state.home ? 'on' : '' }),
+    ...ALL.map((a) => { const v = fn(h, a); return el('td', { className: h === state.home && a === pick ? 'on' : '' }, [badge(v.s), el('small', { textContent: (a === h ? 'Same chain. ' : '') + v.cell })]); }),
+  ]));
+  $(id).replaceChildren(el('thead', {}, head), el('tbody', {}, rows));
+}
+
+function draw() {
+  const c = collateral(state.home, state.col), i = investor(state.home, state.inv);
+  drawPicks(); drawFlow(c, i); drawVerdict(c, i);
+  drawTable('#t-col', collateral, state.col);
+  drawTable('#t-inv', investor, state.inv);
+  history.replaceState(null, '', `#${state.home}-${state.col}-${state.inv}`);
+}
+
+const [h, c, i] = location.hash.slice(1).split('-');
+if (HOMES.includes(h) && ALL.includes(c) && ALL.includes(i)) Object.assign(state, { home: h, col: c, inv: i });
+draw();
+</script>
+</body>
+</html>

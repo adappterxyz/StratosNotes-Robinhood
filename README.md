@@ -29,7 +29,8 @@ holders are paid what they are owed from the collateral ([docs/NOTE-ECONOMICS.md
   symbol, decimals and multiplier, so moving to mainnet is a change of addresses
   ([docs/BASE-STOCKS.md](docs/BASE-STOCKS.md), [docs/BNB-CHAIN.md](docs/BNB-CHAIN.md)).
 
-**What is deployed and what has run on each network: [docs/STATUS.md](docs/STATUS.md).**
+**What is deployed and what has run on each network: [docs/STATUS.md](docs/STATUS.md).** Where the collateral and the
+investors of a note can be, as an interactive page: https://notes.markets/reach/
 
 - Site: https://notes.markets · App: https://notes.markets/app · Deck: https://notes.markets/pitch
 - Overview: [docs/OVERVIEW.md](docs/OVERVIEW.md) · Demo: [docs/DEMO.md](docs/DEMO.md) · Deploy: [docs/DEPLOY.md](docs/DEPLOY.md)

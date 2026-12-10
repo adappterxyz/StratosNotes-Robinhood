@@ -14,6 +14,7 @@ buy a Base note with USDC and be paid on Solana. Chainlink CRE fixes every price
   [ERC20-NOTES.md](ERC20-NOTES.md) · **Alerts and email binding:** [NOTIFICATIONS.md](NOTIFICATIONS.md) ·
   **Security:** [SECURITY.md](SECURITY.md) · **Runbook:** [DEPLOY.md](DEPLOY.md)
 - **What is deployed and what has run, per network and asset:** [STATUS.md](STATUS.md).
+- **Where a note's collateral and investors can be, interactive:** https://notes.markets/reach/
 - **Collateral on another chain** ([CROSS-CHAIN.md](CROSS-CHAIN.md)) · **BNB Chain and bStocks** ([BNB-CHAIN.md](BNB-CHAIN.md),
   [ATLAS-CMC.md](ATLAS-CMC.md)) · **Stocks on Base** ([BASE-STOCKS.md](BASE-STOCKS.md)) · **Solana** ([SOLANA.md](SOLANA.md)) ·
   **Selling a note to another chain** ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)).

@@ -1,6 +1,6 @@
 # Status: what is deployed and what has run
 
-**As of 2026-12-09.** Testnets only; the contracts are not audited. This page is the record across networks and
+**As of 2026-12-10.** Testnets only; the contracts are not audited. This page is the record across networks and
 assets. Every address below is read from `deployments/`; every outcome was read from the chain or the bots' logs.
 
 ## Networks
@@ -14,6 +14,30 @@ assets. Every address below is read from `deployments/`; every outcome was read 
 
 The site (https://notes.markets) is one Cloudflare Worker serving the landing page, the app and the API for all of
 them. Chainlink CRE runs in Chainlink's simulator with `--broadcast`, writing real testnet transactions.
+
+## Where a note can reach
+
+A note lives on one chain; its collateral and its investors can be somewhere else. The interactive version of these
+two tables is at https://notes.markets/reach/ (source: `landing/public/reach/index.html`): pick the note's chain, the
+collateral's chain and the investor's chain, and it says what happens and whether it has run.
+
+**Where the collateral can be**
+
+| Collateral is on | For a note on | State |
+|---|---|---|
+| The note's own chain | Base, Robinhood Chain or BNB Chain | Run live. Base note 4 pledged a stock token (TSLAc); the notes on Robinhood Chain and BNB Chain pledged cash, and their stock tokens are offered in the app but not yet pledged on the current engines |
+| Solana devnet (TSLAx) | Base | Run live: Base notes 1 to 3 |
+| Solana devnet | Robinhood Chain or BNB Chain | Not available: the Solana vault's receipts are minted on Base only |
+| Another of the three EVM chains | Any of the three | Deployed for all six pairs and tested on forks; no note on the current engines has used it |
+
+**Where an investor can buy and be paid**
+
+| Investor is on | Notes they can buy | Paid | State |
+|---|---|---|---|
+| The note's own chain | Any note on that chain | There, in its currency (USDC on Base, USDG on Robinhood Chain, test USDT on BNB Chain), with no fee; in the collateral after a default | Run live on all three |
+| Solana devnet | Base notes the issuer has opened to Solana | On Solana in USDC, less the 0.10 USDC route fee per claim; in the collateral (TSLAx) after a default | Run live: both kinds of payout |
+| Solana devnet | Notes on Robinhood Chain or BNB Chain | | Not available: the hub is on Base only |
+| A different EVM chain from the note's | None | | Designed ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)), not built |
 
 ## Contracts
 
