@@ -169,6 +169,8 @@ tested on forks; no note on the current engines has pledged such a receipt yet.
 
 - No audit. No mainnet. No external users: every wallet in the runs above is a notes.markets test wallet.
 - Chainlink CRE runs in the simulator, not on a DON; its reports cannot carry the Base builder code.
-- No desks on EVM spokes: only Solana investors can buy a note that lives on another chain.
+- No desks deployed on EVM spokes: only Solana investors can buy a note that lives on another chain. The desk
+  (`SpokeDesk.sol`) and the route that pays across stablecoins from notes.markets' own float (`FloatRoute.sol`) are
+  built and tested ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)), not deployed.
 - No timeout that refunds a cross-chain subscription whose answer never arrives.
 - A claim smaller than the route's 0.10 USDC fee pays nothing; claims add up, so a holder can wait.
