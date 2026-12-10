@@ -37,7 +37,8 @@ collateral's chain and the investor's chain, and it says what happens and whethe
 | The note's own chain | Any note on that chain | There, in its currency (USDC on Base, USDG on Robinhood Chain, test USDT on BNB Chain), with no fee; in the collateral after a default | Run live on all three |
 | Solana devnet | Base notes the issuer has opened to Solana | On Solana in USDC, less the 0.10 USDC route fee per claim; in the collateral (TSLAx) after a default | Run live: both kinds of payout |
 | Solana devnet | Notes on Robinhood Chain or BNB Chain | | Not available: the hub is on Base only |
-| A different EVM chain from the note's | None | | Designed ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)), not built |
+| BNB Chain testnet | Base notes the issuer has opened to BNB Chain | On BNB Chain in test USDT from notes.markets' own float there, less a 0.10 fee per claim | Run live: Base note 5 (2026-12-10) |
+| Any other pair of the three EVM chains | None | | Built ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)), not deployed: the desk and float exist for Base notes on BNB Chain only |
 
 ## Contracts
 
@@ -60,7 +61,15 @@ Base Sepolia only, for Solana:
 | `NoteHub` | `0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2` |
 | Hub gateway (`HomeGatewayV3`) | `0xc74EA0510B94a1c32660FbBd4ac74073F432599E` |
 | Cash route (`CcipTokenRoute`, USDC over CCIP) | `0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB` |
+| Float route, home side (`FloatRoute`, takes USDC for claims paid on BNB Chain) | `0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73` |
 | Earlier hub, gateway and route (2026-12-04 to 2026-12-08; note 1 was sold through it) | `0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e`, `0x66db905729dF99a39DbAa5fC6986FC75294D393E`, `0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E` |
+
+BNB Chain testnet, as a spoke of the Base hub (record: `deployments/spokes/base-sepolia.json`):
+
+| Contract | Address |
+|---|---|
+| Desk (`SpokeDesk`): sells Base notes for test USDT | `0x09f4688404b2b695DD8cDa9f3Aa67Da5A7f0A4c4` |
+| Float route (`FloatRoute`): pays claims in test USDT, funded with 50 | `0xedfF29F269A7E57b7546811f50B04Db2eC17fD07` |
 
 Solana devnet:
 
@@ -97,6 +106,7 @@ Underlyings are share prices from Chainlink's feeds unless said otherwise. "Call
 | 2 | 2026-12-08 | TSLA | TSLAx locked on Solana | 12 units: 7 on Base, 5 to Solana | Payment 1 missed (the issuer bot was too slow, below), default, holders paid in the collateral. The Solana holder's 0.01410175 TSLAx was paid on Solana (tx `25JfjN8yzcQX8m1PsJfMuEWYU1bBnmkxQ8LZQEPyNGzSFQNSmbF5BAphBaXprZ6xj7V7JR1Ref2t9AiZ6kQ1xLcp`) |
 | 3 | 2026-12-09 | TSLA | TSLAx locked on Solana | 8 units: 3 on Base, 5 to Solana | Coupon 1 paid, called at check 2 and repaid in full (1.05 per unit), collateral returned to the issuer on Solana (redemption tx `0xdf86b7ad2dfca1afd1e87f29d14fda1c23d16a3fb224e113591e672e2cea2cb4`). The Solana holder claimed 5.25 USDC and received 5.15 on Solana after the route's 0.10 fee |
 | 4 | 2026-12-09 | TSLA | TSLAc pledged on Base | 3 units on Base | Called early at check 2 on 10 Dec: each unit was paid 1.05 USDC (two 0.025 coupons and the 1.00 principal), and the 0.5 TSLAc was released to the issuer. The first Base note backed by a B20 stand-in, and the first sent with the Base builder code |
+| 5 | 2026-12-10 | TSLA | TSLAc pledged on Base | 3 units, all to BNB Chain | Coupon 1 paid, repaid in full at check 2 (1.05 per unit). The first note sold on another EVM chain: the holder paid 3 test USDT on BNB Chain, claimed 3.15 and received 3.05 there from the float after the 0.10 fee (tx `0x6190c77091e9707db3a3aa2312da95c424870568d5009c2af9425485aed9d71d`) |
 
 ### Robinhood Chain testnet
 
@@ -138,6 +148,8 @@ payment-by-payment record of notes 3 to 7 cannot be re-read from it; the BNB Hac
 | Cash claim paid on Solana | 2026-12-09 | Note 3: 5.25 USDC owed, 5.15 received |
 | Collateral paid on Solana after a default | 2026-12-08 | Note 2: 0.01410175 TSLAx |
 | Collateral returned to the issuer on Solana | 2026-12-06, 12-08, 12-09 | After notes 1, 2 and 3 ended |
+| A Base note bought from BNB Chain | 2026-12-10 | Note 5: 3 units for 3 test USDT (tx `0x87cb03c7c79ff8b5816b10393642097aa5735db4e56b47cd1dc19b44d1594b06`), confirmed on BNB Chain 20 minutes later; the issuer's 3 USDT of proceeds paid to it on BNB Chain (tx `0x3fa524f1c3c4ae288561129743c018f8447c507b51836a2efd721726c7843f61`) |
+| Cash claim paid on BNB Chain from the float | 2026-12-10 | Note 5: 3.15 USDC taken by the route on Base, 3.05 test USDT paid on BNB Chain about 19 minutes after the claim; the float went from 50 to 46.95 USDT |
 
 Collateral locked on Robinhood Chain, Base or BNB Chain for a note on another of the three is deployed (six pairs) and
 tested on forks; no note on the current engines has pledged such a receipt yet.
@@ -169,8 +181,10 @@ tested on forks; no note on the current engines has pledged such a receipt yet.
 
 - No audit. No mainnet. No external users: every wallet in the runs above is a notes.markets test wallet.
 - Chainlink CRE runs in the simulator, not on a DON; its reports cannot carry the Base builder code.
-- No desks deployed on EVM spokes: only Solana investors can buy a note that lives on another chain. The desk
-  (`SpokeDesk.sol`) and the route that pays across stablecoins from notes.markets' own float (`FloatRoute.sol`) are
-  built and tested ([HUB-AND-SPOKES.md](HUB-AND-SPOKES.md)), not deployed.
+- Selling a note on another EVM chain is live for one pair only: Base notes on BNB Chain. The other pairs need a desk
+  and float per pair, and a hub on Robinhood Chain and BNB Chain. The app has no screens for it; the run used scripts
+  (`scripts/desk.ts`, `scripts/hub.ts`).
+- The float is not rebalanced or watched: each claim paid on BNB Chain moves cash from the BNB float to the route on
+  Base, and a claim larger than the float waits as a debt until it is topped up.
 - No timeout that refunds a cross-chain subscription whose answer never arrives.
 - A claim smaller than the route's 0.10 USDC fee pays nothing; claims add up, so a holder can wait.

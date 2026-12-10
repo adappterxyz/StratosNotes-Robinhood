@@ -4,8 +4,9 @@
 Sepolia (the version with in-kind claims since 2026-12-08), and Solana as the first spoke with USDC over CCIP as its
 route. Run live end to end: a subscription from Solana, the issuer's proceeds on Solana, a cash claim paid on Solana
 after a redemption (2026-12-09) and a claim paid in the collateral after a default (2026-12-08); the record is in
-[STATUS.md](STATUS.md). The desk for EVM spokes (`SpokeDesk.sol`) and notes.markets' own conversion route (`FloatRoute.sol`) are built and
-tested (2026-12-10), not deployed: no note has been sold on an EVM spoke yet.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
+[STATUS.md](STATUS.md). The desk for EVM spokes (`SpokeDesk.sol`) and notes.markets' own conversion route (`FloatRoute.sol`) are live for one
+pair since 2026-12-10: BNB Chain is a spoke of the Base hub, and Base note 5 was bought, confirmed and paid there in test
+USDT from the float.** Extends [CROSS-CHAIN.md](CROSS-CHAIN.md) (collateral on
 another chain, live) to subscriptions and payments. [SOLANA.md](SOLANA.md) is the Solana spoke.
 
 ## The model
@@ -45,7 +46,7 @@ fee before they sign. The issuer claims the BNB proceeds as USDT on BNB, or as U
 | Job | What it does | State today |
 |---|---|---|
 | Vault | Locks collateral; the note holds receipts at home; releases on the home chain's word | Live on Robinhood Chain, Base, BNB (`RemoteVault`) |
-| Subscription desk | Takes the chain's cash for a note and holds it for the issuer, reserves the units with home, records them for the investor | Live on Solana (`notes_access`); built for EVM chains (`SpokeDesk.sol`), not deployed |
+| Subscription desk | Takes the chain's cash for a note and holds it for the issuer, reserves the units with home, records them for the investor | Live on Solana (`notes_access`); live on BNB Chain for Base notes (`SpokeDesk.sol`, 2026-12-10) |
 | Claim desk | Sends a holder's claim to home; the route pays the holder's wallet. Pays the issuer's proceeds where the issuer asks | The same |
 
 At home, a **hub** next to the engine holds the units sold on spokes, collects what they are owed at each payment,
