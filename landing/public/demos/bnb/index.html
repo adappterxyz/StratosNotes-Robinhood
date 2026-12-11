@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>BNB Chain demo · notes.markets</title>
+<meta name="description" content="A 52-second demo of notes.markets on BNB Chain testnet.">
+<meta property="og:title" content="notes.markets on BNB Chain: demo">
+<meta property="og:type" content="video.other">
+<meta property="og:image" content="https://notes.markets/demos/bnb/poster.jpg">
+<meta property="og:video" content="https://notes.markets/demos/bnb/bnb.mp4">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* The landing's language: light ground, Ink type, one Signal accent. Light only, like the landing. */
+:root {
+  --ink: #0E1116; --signal: #12A971; --signal-ink: #0B7A52; --slate: #4A5060; --paper: #F4F5F7; --muted: #646B78;
+  --border: #E3E5EA;
+  --font-display: "Geist", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-display); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+a { color: var(--signal-ink); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 72px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+.wordmark { white-space: nowrap; font-weight: 700; font-size: 20px; letter-spacing: -0.035em; color: var(--ink); text-decoration: none; }
+.wordmark i { display: inline-block; width: .22em; height: .22em; background: var(--signal); margin: 0 .06em; }
+.wordmark span { font-weight: 400; }
+.tag { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: clamp(28px, 4.5vw, 40px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; text-wrap: balance; }
+.lede { margin-top: 12px; max-width: 62ch; color: var(--slate); font-size: 17px; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: 28px; background: #000; border: 1px solid var(--border); border-radius: 10px; }
+.links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="wordmark" href="/">notes<i></i><span>markets</span></a>
+    <span class="tag">Demo · 52 seconds</span>
+  </header>
+  <main>
+    <h1>notes.markets on BNB Chain</h1>
+    <p class="lede">A short walk through structured notes on BNB Chain testnet: collateral locked up front, prices checked on every date.</p>
+    <video controls playsinline preload="metadata" poster="/demos/bnb/poster.jpg">
+      <source src="/demos/bnb/bnb.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="/demos/bnb/bnb.mp4">Download it</a> instead.
+    </video>
+    <div class="links">
+      <a href="https://bnb.notes.markets">Open bnb.notes.markets</a>
+      <a href="/demos/bnb/bnb.mp4">Open the video file</a>
+    </div>
+  </main>
+</div>
+</body>
+</html>
