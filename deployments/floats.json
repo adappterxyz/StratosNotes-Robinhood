@@ -1,0 +1,17 @@
+{
+  "base-sepolia": {
+    "route": "0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73",
+    "block": 69968353,
+    "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+  },
+  "bnb-testnet": {
+    "route": "0xedfF29F269A7E57b7546811f50B04Db2eC17fD07",
+    "block": 147682872,
+    "cash": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF"
+  },
+  "robinhood-testnet": {
+    "route": "0xbaEF4C3D7177e6B1930D8854228724E3910268A6",
+    "block": 163605451,
+    "cash": "0x7E955252E15c84f5768B83c41a71F9eba181802F"
+  }
+}

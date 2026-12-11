@@ -7,18 +7,22 @@ import {HomeGatewayV3} from "../src/crosschain/v3/HomeGatewayV3.sol";
 import {NoteHub} from "../src/crosschain/v3/NoteHub.sol";
 import {SpokeDesk} from "../src/crosschain/v3/SpokeDesk.sol";
 import {FloatRoute} from "../src/crosschain/v3/FloatRoute.sol";
+import {CreReceiver} from "../src/cre/CreReceiver.sol";
 
-/// An EVM spoke for a home chain that already has its hub (docs/HUB-AND-SPOKES.md): the desk and the float on the
-/// spoke, the float route at home, wired to each other. Three runs by the owner, in this order
-/// (scripts/deploy-spoke.sh does them, on forks first, and writes the record):
+/// Hubs, desks and floats between EVM chains (docs/HUB-AND-SPOKES.md). Each chain has one FloatRoute for its cash:
+/// it takes cash for claims paid on another chain and pays the claims other chains order here. Runs by the owner,
+/// in this order (scripts/deploy-spoke.sh does them, on forks first, and writes the records):
 ///
-///   STEP=spoke  on the spoke: SpokeDesk and FloatRoute for the spoke's cash; the desk hears HOME_GATEWAY.
-///               ROUTER CASH HOME_SELECTOR HOME_GATEWAY OWNER [FLOAT=cash base units to put in the float]
-///   STEP=home   at home: FloatRoute for the home cash with its lane to the spoke open; the hub's gateway hears the
-///               desk; the hub pays claims for the spoke through the route.
-///               ROUTER CASH SPOKE_SELECTOR GATEWAY HUB DESK SPOKE_ROUTE OWNER FEE_FLAT [FEE_BPS] [NATIVE=wei]
-///   STEP=peer   on the spoke again: its float pays what the home route orders (its own lane stays closed).
-///               SPOKE_ROUTE HOME_SELECTOR HOME_ROUTE
+///   STEP=hub    at home, once per chain: the hub's own HomeGatewayV3 and the NoteHub behind it.
+///               ROUTER ENGINE OWNER [NATIVE=wei for the hub's answers]
+///   STEP=float  on a chain, once: its FloatRoute. ROUTER CASH OWNER [FLOAT=cash base units] [NATIVE=wei]
+///   STEP=desk   on the spoke: the SpokeDesk for one home chain; it hears HOME_GATEWAY.
+///               ROUTER CASH HOME_SELECTOR HOME_GATEWAY OWNER
+///   STEP=wire   at home: the home float's lane to the spoke is open, the hub's gateway hears the desk, the hub
+///               pays claims for the spoke through the float.
+///               HOME_ROUTE CASH SPOKE_SELECTOR GATEWAY HUB DESK SPOKE_ROUTE FEE_FLAT [FEE_BPS]
+///   STEP=peer   on the spoke: its float pays what the home float orders (the lane stays closed for sending until
+///               the spoke is itself a home wired to this chain). SPOKE_ROUTE HOME_SELECTOR HOME_ROUTE
 contract DeploySpoke is Script {
     uint32 constant PAYOUT_GAS = 200_000; // a payout from a float
     uint32 constant DESK_GAS = 300_000; // OPEN, CONFIRMED or PROCEEDS at the desk
@@ -29,54 +33,80 @@ contract DeploySpoke is Script {
         uint256 pk = vm.envOr("DEPLOYER_KEY", uint256(0));
         if (pk != 0) vm.startBroadcast(pk);
         else vm.startBroadcast();
-        if (step == keccak256("spoke")) _spoke();
-        else if (step == keccak256("home")) _home();
+        if (step == keccak256("hub")) _hub();
+        else if (step == keccak256("float")) _float();
+        else if (step == keccak256("desk")) _desk();
+        else if (step == keccak256("wire")) _wire();
         else if (step == keccak256("peer")) _peer();
-        else revert("STEP is spoke, home or peer");
+        else revert("STEP is hub, float, desk, wire or peer");
         vm.stopBroadcast();
     }
 
-    function _spoke() internal {
-        address router = vm.envAddress("ROUTER");
-        address cash = vm.envAddress("CASH");
+    function _hub() internal {
+        address engine = vm.envAddress("ENGINE");
         address owner = vm.envAddress("OWNER");
-        SpokeDesk desk = new SpokeDesk(router, cash, uint64(vm.envUint("HOME_SELECTOR")), owner);
-        desk.setHome(vm.envAddress("HOME_GATEWAY"), HOME_GAS);
-        FloatRoute route = new FloatRoute(router, cash, owner);
-        uint256 float = vm.envOr("FLOAT", uint256(0));
-        if (float != 0) require(IERC20(cash).transfer(address(route), float), "funding the float failed");
-        console2.log("SpokeDesk", address(desk));
-        console2.log("FloatRoute (spoke)", address(route));
-        console2.log("CCIP fee of a subscription or a claim (wei)", desk.quoteSend());
-        _write(address(desk), address(route));
+        address forwarder = CreReceiver(engine).getForwarderAddress();
+        HomeGatewayV3 gateway = new HomeGatewayV3(vm.envAddress("ROUTER"), owner, engine, forwarder);
+        NoteHub hub = new NoteHub(engine, address(gateway), owner);
+        gateway.setHub(address(hub));
+        _fund(address(hub));
+        console2.log("HomeGatewayV3 (hub)", address(gateway));
+        console2.log("NoteHub", address(hub));
+        string memory out = vm.envOr("OUT", string(""));
+        if (bytes(out).length == 0) return;
+        string memory o = "h";
+        vm.serializeAddress(o, "gateway", address(gateway));
+        vm.serializeUint(o, "block", block.number);
+        vm.writeJson(vm.serializeAddress(o, "hub", address(hub)), out);
     }
 
-    function _home() internal {
+    function _float() internal {
+        address cash = vm.envAddress("CASH");
+        FloatRoute route = new FloatRoute(vm.envAddress("ROUTER"), cash, vm.envAddress("OWNER"));
+        uint256 float = vm.envOr("FLOAT", uint256(0));
+        if (float != 0) require(IERC20(cash).transfer(address(route), float), "funding the float failed");
+        _fund(address(route));
+        console2.log("FloatRoute", address(route));
+        _write(address(0), address(route));
+    }
+
+    function _desk() internal {
+        SpokeDesk desk = new SpokeDesk(
+            vm.envAddress("ROUTER"), vm.envAddress("CASH"), uint64(vm.envUint("HOME_SELECTOR")), vm.envAddress("OWNER")
+        );
+        desk.setHome(vm.envAddress("HOME_GATEWAY"), HOME_GAS);
+        console2.log("SpokeDesk", address(desk));
+        console2.log("CCIP fee of a subscription or a claim (wei)", desk.quoteSend());
+        _write(address(desk), address(0));
+    }
+
+    function _wire() internal {
         address cash = vm.envAddress("CASH");
         uint64 spoke = uint64(vm.envUint("SPOKE_SELECTOR"));
-        FloatRoute route = new FloatRoute(vm.envAddress("ROUTER"), cash, vm.envAddress("OWNER"));
-        route.setLane(
-            spoke,
-            vm.envAddress("SPOKE_ROUTE"),
-            true,
-            PAYOUT_GAS,
-            uint16(vm.envOr("FEE_BPS", uint256(0))),
-            uint128(vm.envUint("FEE_FLAT"))
-        );
+        address route = vm.envAddress("HOME_ROUTE");
+        FloatRoute(payable(route))
+            .setLane(
+                spoke,
+                vm.envAddress("SPOKE_ROUTE"),
+                true,
+                PAYOUT_GAS,
+                uint16(vm.envOr("FEE_BPS", uint256(0))),
+                uint128(vm.envUint("FEE_FLAT"))
+            );
         HomeGatewayV3(payable(vm.envAddress("GATEWAY"))).setRemote(spoke, vm.envAddress("DESK"), DESK_GAS);
-        NoteHub(payable(vm.envAddress("HUB"))).setRoute(spoke, cash, address(route));
-        uint256 native = vm.envOr("NATIVE", uint256(0));
-        if (native != 0) {
-            (bool ok,) = address(route).call{value: native}("");
-            require(ok, "funding the route failed");
-        }
-        console2.log("FloatRoute (home)", address(route));
-        _write(address(0), address(route));
+        NoteHub(payable(vm.envAddress("HUB"))).setRoute(spoke, cash, route);
     }
 
     function _peer() internal {
         FloatRoute(payable(vm.envAddress("SPOKE_ROUTE")))
             .setLane(uint64(vm.envUint("HOME_SELECTOR")), vm.envAddress("HOME_ROUTE"), false, PAYOUT_GAS, 0, 0);
+    }
+
+    function _fund(address to) internal {
+        uint256 native = vm.envOr("NATIVE", uint256(0));
+        if (native == 0) return;
+        (bool ok,) = to.call{value: native}("");
+        require(ok, "funding failed");
     }
 
     function _write(address desk, address route) internal {

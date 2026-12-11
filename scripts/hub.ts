@@ -10,8 +10,8 @@
  *   npx tsx scripts/hub.ts proceeds <pid> <spoke address>  claim investment: paid to that address on the spoke
  *   npx tsx scripts/hub.ts flush                           send the hub's queued answers
  *   npx tsx scripts/hub.ts owed <pid> <spoke address>      what a holder on the spoke can claim, per asset
- * SPOKE=<chain> (e.g. bnb-testnet) names an EVM spoke from deployments/spokes/<CHAIN>.json; without it the spoke is
- * Solana. CHAIN (default base-sepolia) names deployments/<chain>.json; the hub, the spoke's selector and the cash come
+ * SPOKE=<chain> (e.g. bnb-testnet) names an EVM spoke from deployments/spokes/<CHAIN>.json, whose hub is used;
+ * without it the spoke is Solana. CHAIN (default base-sepolia) names deployments/<chain>.json; the hub, the spoke's selector and the cash come
  * from deployments/solana/<CLUSTER>.json (default devnet), or the file SOLANA_RECORD names (a fork's own hub). RPC overrides the chain's; FROM_BLOCK says where the
  * note's events start (default: the engine's deployment, slow on a public RPC). The key is ISSUER_KEY_FILE
  * (default .keys/deployer.json), never printed.
@@ -34,20 +34,31 @@ import { hubAbi } from './hub-duties';
 const chainKey = process.env.CHAIN ?? 'base-sepolia';
 const read = <T>(f: string) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')) as T;
 const dep = read<{ engine: Address; lens: Address; chainId: number; block?: number }>(`deployments/${chainKey}.json`);
-const record = process.env.SOLANA_RECORD
-  ? (JSON.parse(readFileSync(process.env.SOLANA_RECORD, 'utf8')) as SolanaDeployment)
-  : read<SolanaDeployment>(`deployments/solana/${process.env.CLUSTER ?? 'devnet'}.json`);
-const access = solanaAccessOf(record);
-if (!access || record.home.chain !== chainKey) throw new Error(`no hub for ${chainKey} in the Solana record`);
-const hub = access.home.hub as Address;
-// SPOKE names an EVM spoke of this hub (deployments/spokes/<chain>.json); without it the spoke is Solana.
+// SPOKE names an EVM spoke of this chain's hub (deployments/spokes/<chain>.json); without it the spoke is Solana and
+// the hub is the Solana record's.
 const spokeKey = process.env.SPOKE;
-const evmSpoke = spokeKey
-  ? read<{ spokes: Record<string, { selector: string; cashDecimals: number }> }>(`deployments/spokes/${chainKey}.json`)
-      .spokes[spokeKey]
-  : undefined;
+type SpokesRecord = {
+  home: { hub: Address; gateway: Address };
+  spokes: Record<string, { selector: string; cashDecimals: number; homeRoute: Address }>;
+};
+const spokes = spokeKey ? read<SpokesRecord>(`deployments/spokes/${chainKey}.json`) : undefined;
+const evmSpoke = spokeKey ? spokes!.spokes[spokeKey] : undefined;
 if (spokeKey && !evmSpoke) throw new Error(`no spoke ${spokeKey} for ${chainKey} in deployments/spokes`);
-const selector = BigInt(evmSpoke?.selector ?? record.solana.selector);
+const record = evmSpoke
+  ? undefined
+  : process.env.SOLANA_RECORD
+    ? (JSON.parse(readFileSync(process.env.SOLANA_RECORD, 'utf8')) as SolanaDeployment)
+    : read<SolanaDeployment>(`deployments/solana/${process.env.CLUSTER ?? 'devnet'}.json`);
+const solanaAccess = record ? solanaAccessOf(record) : undefined;
+if (record && (!solanaAccess || record.home.chain !== chainKey))
+  throw new Error(`no hub for ${chainKey} in the Solana record (SPOKE=<chain> names an EVM spoke)`);
+const access = {
+  home: evmSpoke
+    ? { hub: spokes!.home.hub, gateway: spokes!.home.gateway, route: evmSpoke.homeRoute }
+    : { hub: solanaAccess!.home.hub, gateway: solanaAccess!.home.gateway, route: solanaAccess!.home.route },
+};
+const hub = access.home.hub as Address;
+const selector = BigInt(evmSpoke?.selector ?? record!.solana.selector);
 const spokeDecimals = evmSpoke?.cashDecimals ?? 6;
 const info: ChainInfo = Object.values(CHAINS).find((c) => c.chainId === dep.chainId)!;
 const RPCS: Record<string, string> = {
@@ -163,8 +174,8 @@ if (cmd === 'status') {
               cap: cap.toString(),
               sold: sold.toString(),
               closesAt: new Date(Number(closesAt) * 1000).toISOString(),
-              price: fmt(price, 6),
-              proceedsUnclaimed: fmt(proceeds, 6),
+              price: fmt(price, spokeDecimals),
+              proceedsUnclaimed: fmt(proceeds, spokeDecimals),
             }
           : 'not open',
       });

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Open an EVM chain as a spoke of a home chain that already has its hub (docs/HUB-AND-SPOKES.md): the SpokeDesk and
-# the float (FloatRoute) on the spoke, the FloatRoute at home, wired to each other, the hub's gateway and the hub.
+# Open an EVM chain as a spoke of a home chain (docs/HUB-AND-SPOKES.md): the SpokeDesk on the spoke, wired to the
+# home chain's hub and its gateway, and the two chains' floats (FloatRoute, one per chain) wired to each other.
 # Investors on the spoke can then buy a note of the home chain in the spoke's stablecoin and be paid there from
-# notes.markets' own float. Writes deployments/spokes/<home>.json.
+# notes.markets' own float. What is missing is deployed first: the home chain's hub (and verified at the engine),
+# either chain's float. Writes deployments/spokes/<home>.json and deployments/floats.json as it goes.
 #
 #   REHEARSAL=1 bash scripts/deploy-spoke.sh     # on anvil forks of both chains; nothing is sent, no record written
 #   bash scripts/deploy-spoke.sh                 # Base Sepolia (home) <- BNB Chain testnet (spoke)
 #   HOME_CHAIN=base-sepolia SPOKE_CHAIN=robinhood-testnet bash scripts/deploy-spoke.sh
 #
-# FLOAT (spoke cash, whole tokens, default 50) is put in the spoke's float from the deployer's balance; FEE_FLAT
+# FLOAT (whole tokens, default 15) is put in a float this run deploys, from the deployer's balance; FEE_FLAT
 # (home cash base units, default 0.10) and FEE_BPS (default 0) are the fee of a claim paid on the spoke; NATIVE
-# (wei, default 0.004) pays the home route's CCIP fees. The deployer key is read from .keys/deployer.json at run
+# (wei, default 0.003) goes to a new float for its CCIP fees and HUB_NATIVE (same default) to a new hub. The deployer key is read from .keys/deployer.json at run
 # time, handed to forge in its environment only, never printed. It must own the hub and its gateway.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +21,7 @@ H="${HOME_CHAIN:-base-sepolia}"
 S="${SPOKE_CHAIN:-bnb-testnet}"
 REHEARSAL="${REHEARSAL:-0}"
 RECORD="deployments/spokes/$H.json"
+FLOATS="deployments/floats.json"
 WORK="$ROOT/deployments/local/spoke"
 mkdir -p "$WORK" "$(dirname "$RECORD")"
 
@@ -35,22 +37,21 @@ q('H_DEC', CHAIN_CASH['$H'].decimals); q('S_DEC', CHAIN_CASH['$S'].decimals);
 H_RPC="${HOME_RPC:-$H_RPC_DEFAULT}"
 S_RPC="${SPOKE_RPC:-$S_RPC_DEFAULT}"
 
-# The hub of the home chain: the one that serves Solana (deployments/solana/devnet.json, access.home).
-HUB_RECORD="${HUB_RECORD:-deployments/solana/devnet.json}"
 j() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));
 for k in sys.argv[2].split('.'): d=d[k]
 print(d)" "$1" "$2"; }
-GATEWAY="$(j "$HUB_RECORD" access.home.gateway)"
-HUB="$(j "$HUB_RECORD" access.home.hub)"
+has() { [ -f "$1" ] && python3 -c "import json,sys;d=json.load(open(sys.argv[1]))
+for k in sys.argv[2].split('|'): d=d.get(k) if isinstance(d,dict) else None
+sys.exit(0 if d else 1)" "$1" "$2"; }
 DEPLOYER="$(python3 -c "import json;print(json.load(open('.keys/deployer.json'))[0]['address'])")"
 deployer_key() { python3 -c "import json;k=json.load(open('$ROOT/.keys/deployer.json'))[0]['private_key'];print(k if k.startswith('0x') else '0x'+k)"; }
 OWNER="${OWNER:-$DEPLOYER}"
-FLOAT_WEI="$(python3 -c "print(int(float('${FLOAT:-50}') * 10**$S_DEC))")"
 FEE_FLAT="${FEE_FLAT:-$(python3 -c "print(10**$H_DEC // 10)")}"
 FEE_BPS="${FEE_BPS:-0}"
-NATIVE="${NATIVE:-4000000000000000}"
+NATIVE="${NATIVE:-3000000000000000}"
+HUB_NATIVE="${HUB_NATIVE:-3000000000000000}"
 
-if [ "$REHEARSAL" != "1" ] && [ -f "$RECORD" ] && python3 -c "import json,sys;sys.exit(0 if '$S' in json.load(open('$RECORD')).get('spokes',{}) else 1)" && [ "${REDEPLOY:-0}" != "1" ]; then
+if [ "$REHEARSAL" != "1" ] && has "$RECORD" "spokes|$S" && [ "${REDEPLOY:-0}" != "1" ]; then
   echo "$RECORD already has $S (REDEPLOY=1 deploys another desk; units bought at the old one stay there)"; exit 1
 fi
 
@@ -66,32 +67,84 @@ if [ "$REHEARSAL" = "1" ]; then
   read -r P1 H_RPC <<<"$(fork "$H_RPC" "$H_ID")"; PIDS+=("$P1")
   read -r P2 S_RPC <<<"$(fork "$S_RPC" "$S_ID")"; PIDS+=("$P2")
   for r in "$H_RPC" "$S_RPC"; do for _ in $(seq 1 60); do cast chain-id --rpc-url "$r" >/dev/null 2>&1 && break; sleep 1; done; done
+  # The records the rehearsal writes are copies.
+  [ -f "$RECORD" ] && cp "$RECORD" "$WORK/rehearsal-record.json" || rm -f "$WORK/rehearsal-record.json"
+  cp "$FLOATS" "$WORK/rehearsal-floats.json" 2>/dev/null || echo '{}' > "$WORK/rehearsal-floats.json"
+  RECORD="$WORK/rehearsal-record.json"; FLOATS="$WORK/rehearsal-floats.json"
 fi
+[ -f "$FLOATS" ] || echo '{}' > "$FLOATS"
 [ "$(cast chain-id --rpc-url "$H_RPC")" = "$H_ID" ] || { echo "home RPC is not chain $H_ID"; exit 1; }
 [ "$(cast chain-id --rpc-url "$S_RPC")" = "$S_ID" ] || { echo "spoke RPC is not chain $S_ID"; exit 1; }
+echo "== spoke $S for notes on $H; deployer $DEPLOYER: $(cast balance "$DEPLOYER" --rpc-url "$H_RPC" --ether) at home, $(cast balance "$DEPLOYER" --rpc-url "$S_RPC" --ether) on the spoke"
 
 lc() { echo "$1" | tr 'A-F' 'a-f'; }
 check() { [ "$(lc "$2")" = "$(lc "$3")" ] || { echo "check failed: $1 is $2, expected $3"; exit 1; }; }
+run() { # <name> <rpc> <env...>
+  local name="$1" rpc="$2" gas=""; shift 2
+  # BNB Chain: forge's own estimate can be a price no validator takes, and the transaction then waits for ever.
+  [ "$(cast chain-id --rpc-url "$rpc")" = "97" ] && gas="--legacy --with-gas-price ${BNB_GAS_PRICE:-1000000000}"
+  (cd packages/evm-engine && export DEPLOYER_KEY="$(deployer_key)" && env "$@" \
+    forge script script/DeploySpoke.s.sol --rpc-url "$rpc" --broadcast --slow $gas > "$WORK/$name.log" 2>&1) \
+    || { echo "$name failed (see $WORK/$name.log)"; tail -25 "$WORK/$name.log"; exit 1; }
+  grep -E "SpokeDesk|FloatRoute|NoteHub|HomeGatewayV3|CCIP fee" "$WORK/$name.log" | sed 's/^ */   /' || true
+}
+put() { # <file> <python that edits r>
+  python3 - "$1" <<PY
+import json, os, sys
+p = sys.argv[1]
+r = json.load(open(p)) if os.path.exists(p) else {}
+$2
+json.dump(r, open(p, "w"), indent=2); open(p, "a").write("\n")
+PY
+}
+
+# The hub of the home chain: the record's, else the one that serves Solana (deployments/solana/devnet.json), else new.
+SOLANA_RECORD="${HUB_RECORD:-deployments/solana/devnet.json}"
+if has "$RECORD" "home|hub"; then
+  GATEWAY="$(j "$RECORD" home.gateway)"; HUB="$(j "$RECORD" home.hub)"
+elif [ "$(j "$SOLANA_RECORD" home.chain)" = "$H" ] && has "$SOLANA_RECORD" "access|home|hub"; then
+  GATEWAY="$(j "$SOLANA_RECORD" access.home.gateway)"; HUB="$(j "$SOLANA_RECORD" access.home.hub)"
+else
+  ENGINE="$(j "deployments/$H.json" engine)"
+  rm -f "$WORK/hub.json"
+  run hub "$H_RPC" STEP=hub ROUTER="$H_ROUTER" ENGINE="$ENGINE" OWNER="$OWNER" NATIVE="$HUB_NATIVE" OUT="$WORK/hub.json"
+  GATEWAY="$(j "$WORK/hub.json" gateway)"; HUB="$(j "$WORK/hub.json" hub)"
+  put "$RECORD" "r['home'] = {'chain': '$H', 'chainId': $H_ID, 'selector': '$H_SEL', 'gateway': '$GATEWAY', 'hub': '$HUB', 'block': $(j "$WORK/hub.json" block), 'cash': '$H_CASH', 'owner': '$OWNER'}; r.setdefault('spokes', {})"
+  # The engine checks the hub like any investor: bind it to a verified email (the operator's), signed by the verifier.
+  RPC="$H_RPC" ENGINE="$ENGINE" HOLDER="$HUB" LABEL="${HUB_EMAIL:-hub@notes.markets}" CHAIN_ID="$H_ID" \
+    npx tsx scripts/attest-address.ts
+  echo "   new hub $HUB (gateway $GATEWAY), verified at the engine"
+fi
 check "hub owner" "$(cast call "$HUB" 'owner()(address)' --rpc-url "$H_RPC")" "$DEPLOYER"
 check "gateway owner" "$(cast call "$GATEWAY" 'owner()(address)' --rpc-url "$H_RPC")" "$DEPLOYER"
 check "gateway hub" "$(cast call "$GATEWAY" 'hub()(address)' --rpc-url "$H_RPC")" "$HUB"
-HAVE="$(cast call "$S_CASH" 'balanceOf(address)(uint256)' "$DEPLOYER" --rpc-url "$S_RPC" | awk '{print $1}')"
-python3 -c "import sys; sys.exit(0 if $HAVE >= $FLOAT_WEI else 1)" || { echo "the deployer holds $HAVE of the spoke cash, the float needs $FLOAT_WEI"; exit 1; }
-echo "== spoke $S for the hub $HUB on $H; deployer $DEPLOYER: $(cast balance "$DEPLOYER" --rpc-url "$H_RPC" --ether) at home, $(cast balance "$DEPLOYER" --rpc-url "$S_RPC" --ether) on the spoke"
 
-run() { # <name> <rpc> <env...>
-  local name="$1" rpc="$2"; shift 2
-  (cd packages/evm-engine && export DEPLOYER_KEY="$(deployer_key)" && env "$@" \
-    forge script script/DeploySpoke.s.sol --rpc-url "$rpc" --broadcast --slow > "$WORK/$name.log" 2>&1) \
-    || { echo "$name failed (see $WORK/$name.log)"; tail -25 "$WORK/$name.log"; exit 1; }
-  grep -E "SpokeDesk|FloatRoute|CCIP fee" "$WORK/$name.log" | sed 's/^ */   /' || true
+# One float per chain.
+float() { # <chain> <rpc> <router> <cash> <decimals> -> sets ROUTE
+  if has "$FLOATS" "$1|route"; then ROUTE="$(j "$FLOATS" "$1.route")"; return; fi
+  local wei; wei="$(python3 -c "print(int(float('${FLOAT:-15}') * 10**$5))")"
+  local have; have="$(cast call "$4" 'balanceOf(address)(uint256)' "$DEPLOYER" --rpc-url "$2" | awk '{print $1}')"
+  python3 -c "import sys; sys.exit(0 if $have >= $wei else 1)" || { echo "the deployer holds $have of the cash on $1, the float needs $wei"; exit 1; }
+  rm -f "$WORK/float.json"
+  run "float-$1" "$2" STEP=float ROUTER="$3" CASH="$4" OWNER="$OWNER" FLOAT="$wei" NATIVE="$NATIVE" OUT="$WORK/float.json"
+  ROUTE="$(j "$WORK/float.json" route)"
+  put "$FLOATS" "r['$1'] = {'route': '$ROUTE', 'block': $(j "$WORK/float.json" block), 'cash': '$4'}"
 }
-rm -f "$WORK/spoke.json" "$WORK/home.json"
-run spoke "$S_RPC" STEP=spoke ROUTER="$S_ROUTER" CASH="$S_CASH" HOME_SELECTOR="$H_SEL" HOME_GATEWAY="$GATEWAY" OWNER="$OWNER" FLOAT="$FLOAT_WEI" OUT="$WORK/spoke.json"
-DESK="$(j "$WORK/spoke.json" desk)"; SPOKE_ROUTE="$(j "$WORK/spoke.json" route)"; SPOKE_BLOCK="$(j "$WORK/spoke.json" block)"
-run home "$H_RPC" STEP=home ROUTER="$H_ROUTER" CASH="$H_CASH" SPOKE_SELECTOR="$S_SEL" GATEWAY="$GATEWAY" HUB="$HUB" DESK="$DESK" SPOKE_ROUTE="$SPOKE_ROUTE" OWNER="$OWNER" FEE_FLAT="$FEE_FLAT" FEE_BPS="$FEE_BPS" NATIVE="$NATIVE" OUT="$WORK/home.json"
-HOME_ROUTE="$(j "$WORK/home.json" route)"; HOME_BLOCK="$(j "$WORK/home.json" block)"
-run peer "$S_RPC" STEP=peer SPOKE_ROUTE="$SPOKE_ROUTE" HOME_SELECTOR="$H_SEL" HOME_ROUTE="$HOME_ROUTE"
+float "$H" "$H_RPC" "$H_ROUTER" "$H_CASH" "$H_DEC"; HOME_ROUTE="$ROUTE"
+float "$S" "$S_RPC" "$S_ROUTER" "$S_CASH" "$S_DEC"; SPOKE_ROUTE="$ROUTE"
+check "home float owner" "$(cast call "$HOME_ROUTE" 'owner()(address)' --rpc-url "$H_RPC")" "$DEPLOYER"
+check "spoke float owner" "$(cast call "$SPOKE_ROUTE" 'owner()(address)' --rpc-url "$S_RPC")" "$DEPLOYER"
+
+rm -f "$WORK/desk.json"
+run desk "$S_RPC" STEP=desk ROUTER="$S_ROUTER" CASH="$S_CASH" HOME_SELECTOR="$H_SEL" HOME_GATEWAY="$GATEWAY" OWNER="$OWNER" OUT="$WORK/desk.json"
+DESK="$(j "$WORK/desk.json" desk)"; SPOKE_BLOCK="$(j "$WORK/desk.json" block)"
+run wire "$H_RPC" STEP=wire HOME_ROUTE="$HOME_ROUTE" CASH="$H_CASH" SPOKE_SELECTOR="$S_SEL" GATEWAY="$GATEWAY" HUB="$HUB" DESK="$DESK" SPOKE_ROUTE="$SPOKE_ROUTE" FEE_FLAT="$FEE_FLAT" FEE_BPS="$FEE_BPS"
+lane() { cast call "$1" 'lanes(uint64)(bool,address,uint32,uint16,uint128)' "$2" --rpc-url "$3"; }
+# The spoke's float hears the home float. If it already does (the spoke is itself a home wired to this chain), its
+# lane is left as it is.
+if [ "$(lc "$(lane "$SPOKE_ROUTE" "$H_SEL" "$S_RPC" | sed -n 2p)")" != "$(lc "$HOME_ROUTE")" ]; then
+  run peer "$S_RPC" STEP=peer SPOKE_ROUTE="$SPOKE_ROUTE" HOME_SELECTOR="$H_SEL" HOME_ROUTE="$HOME_ROUTE"
+fi
 
 # What is on the chains is what was asked for.
 check "desk home" "$(cast call "$DESK" 'homeGateway()(address)' --rpc-url "$S_RPC")" "$GATEWAY"
@@ -99,28 +152,22 @@ check "desk cash" "$(cast call "$DESK" 'cash()(address)' --rpc-url "$S_RPC")" "$
 check "desk home selector" "$(cast call "$DESK" 'homeChainSelector()(uint64)' --rpc-url "$S_RPC" | awk '{print $1}')" "$H_SEL"
 check "gateway remote" "$(cast call "$GATEWAY" 'remotes(uint64)(bytes32,bytes32,uint32,bool)' "$S_SEL" --rpc-url "$H_RPC" | head -1)" "$(cast to-uint256 "$DESK")"
 check "hub route" "$(cast call "$HUB" 'routes(uint64,address)(address)' "$S_SEL" "$H_CASH" --rpc-url "$H_RPC")" "$HOME_ROUTE"
-check "home lane peer" "$(cast call "$HOME_ROUTE" 'lanes(uint64)(bool,address,uint32,uint16,uint128)' "$S_SEL" --rpc-url "$H_RPC" | sed -n 2p)" "$SPOKE_ROUTE"
-check "home lane open" "$(cast call "$HOME_ROUTE" 'lanes(uint64)(bool,address,uint32,uint16,uint128)' "$S_SEL" --rpc-url "$H_RPC" | sed -n 1p)" "true"
-check "spoke lane peer" "$(cast call "$SPOKE_ROUTE" 'lanes(uint64)(bool,address,uint32,uint16,uint128)' "$H_SEL" --rpc-url "$S_RPC" | sed -n 2p)" "$HOME_ROUTE"
-check "spoke float" "$(cast call "$SPOKE_ROUTE" 'free()(uint256)' --rpc-url "$S_RPC" | awk '{print $1}')" "$FLOAT_WEI"
-check "quote" "$(cast call "$HOME_ROUTE" 'quote(address,uint256,uint64)(uint256)' "$H_CASH" "$((FEE_FLAT * 20))" "$S_SEL" --rpc-url "$H_RPC" | awk '{print $1}')" "$((FEE_FLAT + FEE_FLAT * 20 * FEE_BPS / 10000))"
-echo "   checks passed: desk $DESK, spoke float $SPOKE_ROUTE, home route $HOME_ROUTE"
+check "home lane peer" "$(lane "$HOME_ROUTE" "$S_SEL" "$H_RPC" | sed -n 2p)" "$SPOKE_ROUTE"
+check "home lane open" "$(lane "$HOME_ROUTE" "$S_SEL" "$H_RPC" | sed -n 1p)" "true"
+check "spoke lane peer" "$(lane "$SPOKE_ROUTE" "$H_SEL" "$S_RPC" | sed -n 2p)" "$HOME_ROUTE"
+check "quote" "$(cast call "$HOME_ROUTE" 'quote(address,uint256,uint64)(uint256)' "$H_CASH" "$(python3 -c "print($FEE_FLAT * 20)")" "$S_SEL" --rpc-url "$H_RPC" | awk '{print $1}')" "$(python3 -c "print($FEE_FLAT + $FEE_FLAT * 20 * $FEE_BPS // 10000)")"
+echo "   checks passed: desk $DESK, spoke float $SPOKE_ROUTE ($(cast call "$SPOKE_ROUTE" 'free()(uint256)' --rpc-url "$S_RPC" | awk '{print $1}') free), home float $HOME_ROUTE"
+echo "   a hub message from $H costs $(cast call "$GATEWAY" 'quoteHubSend(uint64,bytes)(uint256)' "$S_SEL" "0x$(printf '%062d10' 0)$(printf '%0384d' 0)" --rpc-url "$H_RPC" | awk '{print $1}') wei; the hub holds $(cast balance "$HUB" --rpc-url "$H_RPC"), the home float $(cast balance "$HOME_ROUTE" --rpc-url "$H_RPC")"
 
+put "$RECORD" "
+if 'home' not in r: r['home'] = {'chain': '$H', 'chainId': $H_ID, 'selector': '$H_SEL', 'gateway': '$GATEWAY', 'hub': '$HUB', 'cash': '$H_CASH', 'owner': '$OWNER'}
+r.setdefault('spokes', {})['$S'] = {
+    'chainId': $S_ID, 'selector': '$S_SEL', 'cash': '$S_CASH', 'cashDecimals': $S_DEC,
+    'desk': '$DESK', 'route': '$SPOKE_ROUTE', 'block': $SPOKE_BLOCK,
+    'homeRoute': '$HOME_ROUTE', 'feeFlat': '$FEE_FLAT', 'feeBps': $FEE_BPS,
+}"
 if [ "$REHEARSAL" = "1" ]; then
-  echo "== rehearsal done on the forks: nothing was sent, no record written"
-  exit 0
+  echo "== rehearsal done on the forks: nothing was sent, the real records are unchanged"
+else
+  echo "== wrote $RECORD"
 fi
-python3 - "$RECORD" <<PY
-import json, os, sys
-p = sys.argv[1]
-r = json.load(open(p)) if os.path.exists(p) else {"home": {}, "spokes": {}}
-r["home"] = {"chain": "$H", "chainId": $H_ID, "selector": "$H_SEL", "gateway": "$GATEWAY", "hub": "$HUB", "cash": "$H_CASH", "owner": "$OWNER"}
-r["spokes"]["$S"] = {
-    "chainId": $S_ID, "selector": "$S_SEL", "cash": "$S_CASH", "cashDecimals": $S_DEC,
-    "desk": "$DESK", "route": "$SPOKE_ROUTE", "block": $SPOKE_BLOCK,
-    "homeRoute": "$HOME_ROUTE", "homeRouteBlock": $HOME_BLOCK,
-    "feeFlat": "$FEE_FLAT", "feeBps": $FEE_BPS, "floatWei": "$FLOAT_WEI", "homeRouteNativeWei": "$NATIVE",
-}
-json.dump(r, open(p, "w"), indent=2); open(p, "a").write("\n")
-print(f"== wrote {p}")
-PY

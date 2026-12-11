@@ -257,8 +257,8 @@ function gatewaysOf(): Array<{ address: Address; fromBlock: bigint }> {
 }
 /**
  * The NoteHub of this engine (investing from another chain, docs/HUB-AND-SPOKES.md) and the block its events start
- * at: HUB (an address; empty: none), else `access.home` of a deployments/solana/<cluster>.json whose home is this
- * engine. With one, the bot sends the hub's answers and lends the float of the notes it sponsors (hub-duties.ts).
+ * at: HUB (an address; empty: none), else `home` of deployments/spokes/<chain>.json for this chain, else
+ * `access.home` of a deployments/solana/<cluster>.json whose home is this engine. With one, the bot sends the hub's answers and lends the float of the notes it sponsors (hub-duties.ts).
  */
 function hubOf(): { address: Address; fromBlock: bigint } | null {
   const from = BigInt(process.env.HUB_FROM_BLOCK ?? env('FROM_BLOCK', '0'));
@@ -266,6 +266,18 @@ function hubOf(): { address: Address; fromBlock: bigint } | null {
     return /^0x[0-9a-fA-F]{40}$/.test(process.env.HUB)
       ? { address: process.env.HUB as Address, fromBlock: from }
       : null;
+  // The hub that serves this engine's EVM spokes (deployments/spokes/<chain>.json), which on Base is also Solana's.
+  for (const f of existsSync('deployments/spokes') ? readdirSync('deployments/spokes') : []) {
+    try {
+      const x = JSON.parse(readFileSync(`deployments/spokes/${f}`, 'utf8')) as {
+        home?: { chainId?: number; hub?: string; block?: number };
+      };
+      if (x.home?.hub && x.home.chainId === chainId && x.home.block !== undefined)
+        return { address: x.home.hub as Address, fromBlock: BigInt(process.env.HUB_FROM_BLOCK ?? x.home.block) };
+    } catch {
+      /* not a record: no hub from it */
+    }
+  }
   const dir = 'deployments/solana';
   for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith('.json')) : []) {
     try {

@@ -1,0 +1,38 @@
+{
+  "home": {
+    "chain": "bnb-testnet",
+    "chainId": 97,
+    "selector": "13264668187771770619",
+    "gateway": "0x544fe31558Ed7d3C114310f070091886A1dCbf99",
+    "hub": "0x229c9C2B82099477C506CBcb9b727c83aC61DEC9",
+    "block": 147775285,
+    "cash": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+    "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a"
+  },
+  "spokes": {
+    "base-sepolia": {
+      "chainId": 84532,
+      "selector": "10344971235874465080",
+      "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "cashDecimals": 6,
+      "desk": "0x07C92B1512DBb4673c452B209AdE0D2fB253d4C4",
+      "route": "0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73",
+      "block": 70176751,
+      "homeRoute": "0xedfF29F269A7E57b7546811f50B04Db2eC17fD07",
+      "feeFlat": "100000000000000000",
+      "feeBps": 0
+    },
+    "robinhood-testnet": {
+      "chainId": 46630,
+      "selector": "2032988798112970440",
+      "cash": "0x7E955252E15c84f5768B83c41a71F9eba181802F",
+      "cashDecimals": 6,
+      "desk": "0x13c11c1dC02f3eF0aa50b7a5242cF51f1227c68B",
+      "route": "0xbaEF4C3D7177e6B1930D8854228724E3910268A6",
+      "block": 163609783,
+      "homeRoute": "0xedfF29F269A7E57b7546811f50B04Db2eC17fD07",
+      "feeFlat": "100000000000000000",
+      "feeBps": 0
+    }
+  }
+}

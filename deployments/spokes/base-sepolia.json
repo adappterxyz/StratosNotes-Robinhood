@@ -23,6 +23,18 @@
       "feeBps": 0,
       "floatWei": "50000000000000000000",
       "homeRouteNativeWei": "4000000000000000"
+    },
+    "robinhood-testnet": {
+      "chainId": 46630,
+      "selector": "2032988798112970440",
+      "cash": "0x7E955252E15c84f5768B83c41a71F9eba181802F",
+      "cashDecimals": 6,
+      "desk": "0x2B953543dF04F2578e423b4F10de42dB9199085D",
+      "route": "0xbaEF4C3D7177e6B1930D8854228724E3910268A6",
+      "block": 163605551,
+      "homeRoute": "0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73",
+      "feeFlat": "100000",
+      "feeBps": 0
     }
   }
 }
