@@ -114,7 +114,7 @@ footer { margin-top: 48px; font-size: 13px; color: var(--muted); max-width: 72ch
 <div class="wrap">
   <header>
     <a class="wordmark" href="/">notes<i></i><span>markets</span></a>
-    <span class="asof">Testnets only · as of 10 Dec 2026</span>
+    <span class="asof">Testnets only · as of 11 Dec 2026</span>
   </header>
 
   <h1>Where a note can reach</h1>
@@ -212,15 +212,15 @@ function investor(home, i) {
   if (i === home) return { s: 'live', short: `Pays and is paid in ${H.cash}`, how: `The investor buys in ${H.cash} on ${H.short}. Coupons and the redemption are paid there in ${H.cash}, with no fee. After a default they are paid in the collateral instead.`, ran: { base: 'Four notes sold to Base wallets.', rh: 'Five notes sold on Robinhood Chain.', bnb: 'Six notes sold on BNB Chain.' }[home], cell: `In ${H.cash}, no fee` };
   if (i === 'sol') {
     if (home === 'base') return { s: 'live', short: 'Pays and is paid in USDC on Solana', how: 'The issuer opens the note to Solana. The investor pays USDC on Solana and the units are confirmed 45 to 75 minutes later. They claim coupons and the redemption on Solana in USDC, less a 0.10 USDC route fee per claim.', ran: 'Base notes 1, 2 and 3 were bought from Solana. Note 3 paid 5.15 USDC on a 5.25 claim; after note 2 defaulted the holder was paid in TSLAx on Solana.', cell: 'In USDC, 0.10 fee per claim' };
-    return { s: 'none', short: 'Not sold to Solana', how: `The hub that sells a note to another chain is deployed on Base only. A note on ${H.short} cannot be bought from Solana.`, ran: `The investor would have to buy on ${H.short} itself.`, cell: 'Base notes only' };
+    return { s: 'none', short: 'Not sold to Solana', how: `Only the Base hub has a desk on Solana. A note on ${H.short} cannot be bought from Solana.`, ran: `The investor would have to buy on ${H.short} itself.`, cell: 'Base notes only' };
   }
   const RAN = {
     'base-bnb': 'Base note 5 was bought from BNB Chain: 3 USDT paid, 3.15 claimed, 3.05 received 19 minutes after the claim.',
-    'base-rh': 'Base note 6 was bought from Robinhood Chain on 11 Dec 2026: 2 units, confirmed 40 minutes after paying.',
-    'rh-base': 'Robinhood Chain note 9 was bought from Base on 11 Dec 2026: 3 units, confirmed 39 minutes after paying.',
-    'rh-bnb': 'Robinhood Chain note 9 was bought from BNB Chain on 11 Dec 2026: 2 units, confirmed 19 minutes after paying.',
-    'bnb-base': 'BNB Chain note 9 was bought from Base on 11 Dec 2026: 2 units, confirmed 21 minutes after paying.',
-    'bnb-rh': 'BNB Chain note 9 was bought from Robinhood Chain on 11 Dec 2026: 2 units, confirmed 21 minutes after paying.',
+    'base-rh': 'Base note 6 was bought from Robinhood Chain on 11 Dec 2026: 2 USDG paid, 2.10 claimed, 2.00 received.',
+    'rh-base': 'Robinhood Chain note 9 was bought from Base on 11 Dec 2026: 3 USDC paid, 3.15 claimed, 3.05 received.',
+    'rh-bnb': 'Robinhood Chain note 9 was bought from BNB Chain on 11 Dec 2026: 2 USDT paid, 2.10 claimed, 2.00 received.',
+    'bnb-base': 'BNB Chain note 9 was bought from Base on 11 Dec 2026: 2 USDC paid, 2.10 claimed, 2.00 received.',
+    'bnb-rh': 'BNB Chain note 9 was bought from Robinhood Chain on 11 Dec 2026: 2 USDG paid, 2.10 claimed, 2.00 received.',
   };
   return { s: 'live', short: `Pays and is paid in ${I.cash} on ${I.short}`, how: `The issuer opens the note to ${I.short}. The investor pays ${I.cash} at a desk there and the units are confirmed 20 to 40 minutes later. They claim coupons and the redemption on ${I.short} and are paid in ${I.cash} from notes.markets’ own float, less a fee of 0.10 per claim. After a default the collateral is paid to an address they name on ${H.short}, not on ${I.short}.`, ran: RAN[`${home}-${i}`], cell: `In ${I.cash}, 0.10 fee per claim` };
 }
