@@ -73,7 +73,8 @@ if (await connect.count()) {
   await click(page, page.getByText('Demo Wallet').first(), 2500);
 }
 await shot('connected');
-await click(page, page.locator('[data-chain-cards] [data-chain="base-sepolia"]'), 1200);
+console.log('chains:', await page.locator('[data-chain-cards] [data-chain]').evaluateAll((e) => e.map((x) => x.getAttribute('data-chain'))));
+await click(page, page.locator(`[data-chain-cards] [data-chain="${process.env.CHAIN ?? 'base-sepolia'}"]`), 1200);
 await click(page, page.locator('[data-door="wizard"]'), 1200);
 await click(page, page.locator('[data-product="phoenix"]'), 1800);
 
