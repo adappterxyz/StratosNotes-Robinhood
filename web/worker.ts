@@ -249,6 +249,28 @@ export default {
       if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(req);
       return env.ASSETS.fetch(new Request(`${url.origin}/app/`, req));
     }
+    // Static assets answer a Range request with the whole file, and Safari will not play a video without byte
+    // ranges: cut the range out here (the demo videos are a few megabytes).
+    const range = url.pathname.endsWith('.mp4') ? /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '') : null;
+    if (range && (range[1] || range[2])) {
+      const headers = new Headers(req.headers);
+      headers.delete('range');
+      const whole = await env.ASSETS.fetch(new Request(req.url, { method: 'GET', headers }));
+      if (whole.status !== 200) return whole;
+      const body = await whole.arrayBuffer();
+      const size = body.byteLength;
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      const out = new Headers(whole.headers);
+      out.set('accept-ranges', 'bytes');
+      if (start >= size || start > end) {
+        out.set('content-range', `bytes */${size}`);
+        return new Response(null, { status: 416, headers: out });
+      }
+      out.set('content-range', `bytes ${start}-${end}/${size}`);
+      out.set('content-length', String(end - start + 1));
+      return new Response(req.method === 'HEAD' ? null : body.slice(start, end + 1), { status: 206, headers: out });
+    }
     return env.ASSETS.fetch(req);
   },
 
