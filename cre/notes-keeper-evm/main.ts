@@ -67,7 +67,14 @@ import { solanaShortfalls } from '../../packages/core/src/solana-vault';
 import type { WorkflowDef } from '../../packages/core/src/def-types';
 import { CMC_STEP, secondSourceHold } from '../../packages/core/src/cmc';
 import {
+  encodeReportSources,
+  SOURCE_MULTIPLIER,
+  SOURCE_WINDOWED,
+  type ReportSource,
+} from '../../packages/core/src/report-sources';
+import {
   EVM_FEED_CHAINS,
+  HTTP_FEED_CHAINS,
   HISTORY_FEED_CHAINS,
   isAtlasFeed,
   parseFeedRef,
@@ -439,6 +446,23 @@ export const onCron = (runtime: Runtime<Config>): string => {
   for (const [k, h] of cmc) histories.set(k, h);
   // A basket reads one feed per underlying; read each feed at most once per run, whatever needs it.
   const prices = new Map<string, bigint>();
+  // Where each price came from, by the same key: appended to the report (report-sources.ts).
+  const sources = new Map<string, ReportSource>();
+  const sourceOf = (f: FeedRef, fix?: bigint) =>
+    sources.get(`${f.feedChain}:${f.feed.toLowerCase()}:${f.staleness}:${fix ?? ''}`)!;
+  const sourceBase = (f: FeedRef): ReportSource => {
+    const pinned = httpReadings.blocks.get(f.feedChain);
+    return {
+      chainId: BigInt((HTTP_FEED_CHAINS[f.feedChain] ?? EVM_FEED_CHAINS[f.feedChain])?.chainId ?? 0),
+      feed: parseFeedRef(f.feed).address,
+      atlasId: parseFeedRef(f.feed).atlasId ?? 0,
+      block: pinned && /^0x[0-9a-f]+$/i.test(pinned) ? BigInt(pinned) : 0n,
+      roundId: 0n,
+      updatedAt: 0n,
+      second: 0n,
+      flags: 0n,
+    };
+  };
   /** `fix`: the step's windowed fixing of this feed (feed decimals), in place of its latest round. */
   const price = (f: FeedRef, fix?: bigint) => {
     const k = `${f.feedChain}:${f.feed.toLowerCase()}:${f.staleness}:${fix ?? ''}`;
@@ -449,6 +473,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
         const t = httpReadings.tokens.get(`${f.feedChain}:${f.feed.toLowerCase()}`);
         if (!t) throw new Error(`no token reading for ${f.feed} (is ${f.feedChain} an HTTP feed chain?)`);
         prices.set(k, tokenMultiplier(t, nowSec));
+        sources.set(k, { ...sourceBase(f), flags: SOURCE_MULTIPLIER });
         return prices.get(k)!;
       }
       // A Robinhood stock price waits the same way: the feed is price x multiplier, wrong while they switch.
@@ -462,6 +487,12 @@ export const onCron = (runtime: Runtime<Config>): string => {
       const { round, decimals } = reading ? readingToRound(reading) : evmRound(f);
       // The latest round is checked as ever (answered, positive, fresh); with a window, the fixing replaces it.
       const latest = checkRound(round, decimals, nowSec, f.staleness, cfg.finalityAllowanceSec);
+      const source: ReportSource = {
+        ...sourceBase(f),
+        roundId: round.roundId,
+        updatedAt: round.updatedAt,
+        flags: fix === undefined ? 0n : SOURCE_WINDOWED,
+      };
       // An Atlas price is written only when CoinMarketCap confirms it: two publishers, or the check waits.
       if (isAtlasFeed(f.feed)) {
         const h = cmc.get(`${f.feedChain}:${f.feed.toLowerCase()}`);
@@ -469,11 +500,13 @@ export const onCron = (runtime: Runtime<Config>): string => {
         if ('error' in h) throw new Error(`${f.field}: ${h.error}`);
         const hold = secondSourceHold(round.answer, h, nowSec);
         if (hold) throw new Error(`${f.field}: ${hold}`);
+        source.second = h.reduce((a, p) => (p.at > a.at ? p : a)).answer;
         const quality = atlasHold.get(parseFeedRef(f.feed).atlasId!);
         if (quality) throw new Error(`${f.field}: ${quality}`);
       }
       if (f.window && fix === undefined) throw new Error(`${f.field}: no fixing for its window`);
       prices.set(k, fix === undefined ? latest : feedToFixed(fix, decimals));
+      sources.set(k, source);
     }
     return prices.get(k)!;
   };
@@ -482,6 +515,7 @@ export const onCron = (runtime: Runtime<Config>): string => {
     const evm = client(chain.chainSelectorName);
     const tag = `${chain.chainSelectorName} pid ${d.process} ${d.stepId}`;
     let values: bigint[];
+    let trail: Uint8Array;
     try {
       // The step's windowed feeds are fixed over one window: ending at the step's date, postponed together when the
       // disruption rule says so (stepFixing).
@@ -511,13 +545,14 @@ export const onCron = (runtime: Runtime<Config>): string => {
         );
       }
       values = feeds.map((f) => price(f, fixes.get(f)));
+      trail = encodeReportSources(feeds.map((f) => sourceOf(f, fixes.get(f))));
     } catch (e) {
       runtime.log(`${tag} -> skipped: ${(e as Error).message}`);
       failed.push(tag);
       continue;
     }
     const report = runtime
-      .report(prepareReportRequest(bytesToHex(encodeEvmReport(BigInt(d.process), d.step, values))))
+      .report(prepareReportRequest(bytesToHex(encodeEvmReport(BigInt(d.process), d.step, values, trail))))
       .result();
     const resp = evm
       .writeReport(runtime, { receiver: chain.engine, report, gasConfig: { gasLimit: chain.gasLimit } })

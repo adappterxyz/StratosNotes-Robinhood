@@ -42,6 +42,11 @@ So the rule is: **Atlas sets the price, CoinMarketCap has to agree, and CoinMark
    Atlas's reporter key (`0x59eD4701224fD9e2a85Ef2946c2ab828C1dDC600`) signed it, together with Atlas's own
    quality status for the feed (`packages/core/src/atlas-signed.ts`, `GET /api/market/atlas`).
 
+5. **A record of each fixing.** Atlas keeps only its latest price on-chain, so a fixing could not be looked up
+   afterwards. Each report now names the Atlas feed, the BNB Chain block it was read at, the time Atlas aggregated
+   the price and the CoinMarketCap price it was checked against; `scripts/fixing-source.ts` repeats the read at that
+   block and compares (docs/ORACLE-TRAIL.md).
+
 All fourteen feeds live in one contract, `0xeace519ebb14fb8404fa6ddd23c3b34abade44aa` on BNB Chain mainnet, read with
 `fetch(bytes4 feedId)`:
 

@@ -281,10 +281,21 @@ const word = (v: bigint) => BigInt.asUintN(256, v).toString(16).padStart(64, '0'
  * A CRE report: abi.encode(uint256 processId, uint16 step, int256[] values).
  * step 0xFFFF = just advance (due timers); 0xFFFE is reserved for cross-chain payouts.
  */
-export function encodeEvmReport(processId: bigint, step: number, values: bigint[]): Uint8Array {
+export function encodeEvmReport(
+  processId: bigint,
+  step: number,
+  values: bigint[],
+  /** Source records to append (report-sources.ts): the engine ignores what follows the values. */
+  sources?: Uint8Array,
+): Uint8Array {
   const hex =
     word(processId) + word(BigInt(step)) + word(96n) + word(BigInt(values.length)) + values.map(word).join('');
-  return Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  const report = Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  if (!sources?.length) return report;
+  const out = new Uint8Array(report.length + sources.length);
+  out.set(report);
+  out.set(sources, report.length);
+  return out;
 }
 
 /** One step input as the engine takes it: (uint8 tag, bytes32 data). */

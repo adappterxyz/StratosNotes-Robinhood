@@ -101,7 +101,9 @@ abstract contract ProductsBase is Test {
         string memory json = vm.readFile("test/fixtures/products.json");
         t0 = vm.parseJsonUint(json, ".t0");
         bytes[] memory runs = vm.parseJsonBytesArray(json, ".runs");
-        for (uint256 i = 0; i < runs.length; i++) fixtures.push(runs[i]);
+        for (uint256 i = 0; i < runs.length; i++) {
+            fixtures.push(runs[i]);
+        }
     }
 
     function _fixture(uint256 i) internal view returns (Fixture memory) {
@@ -164,7 +166,9 @@ abstract contract ProductsBase is Test {
         for (uint8 a = CASH; a < f.tokenOf.length; a++) {
             MockERC20 t = tokens[f.tokenOf[a]];
             uint256[] memory before = new uint256[](holders.length);
-            for (uint256 k = 0; k < holders.length; k++) before[k] = t.balanceOf(holders[k]);
+            for (uint256 k = 0; k < holders.length; k++) {
+                before[k] = t.balanceOf(holders[k]);
+            }
             vm.prank(keeper);
             engine.pushPayouts(pid, a, type(uint256).max, type(uint256).max);
             for (uint256 k = 0; k < holders.length; k++) {
@@ -197,15 +201,21 @@ abstract contract ProductsBase is Test {
         vm.prank(issuer);
         pid = engine.startProcess(id, 1, _roles(issuer, pa), _assetTokens(f), f.startStep, _none(), "Note", "NOTE");
         vm.startPrank(issuer);
-        for (uint256 t = 1; t < tokens.length; t++) tokens[t].approve(address(engine), type(uint256).max);
-        for (uint256 k = 0; k < f.pledges.length; k++) tokens[f.pledges[k].token].mint(issuer, f.pledges[k].base);
+        for (uint256 t = 1; t < tokens.length; t++) {
+            tokens[t].approve(address(engine), type(uint256).max);
+        }
+        for (uint256 k = 0; k < f.pledges.length; k++) {
+            tokens[f.pledges[k].token].mint(issuer, f.pledges[k].base);
+        }
         engine.executeStep(pid, f.approveStep, NO, f.approveInputs);
         engine.executeStep(pid, f.mandateStep, NO, _none());
         vm.stopPrank();
     }
 
     /// Replay the timeline: CRE reports, keeper advances, the issuer's funding and top-ups, a transfer.
-    function _play(Fixture memory f, uint256 pid, address issuer, address[] memory holders, uint256 from, uint256 until) internal {
+    function _play(Fixture memory f, uint256 pid, address issuer, address[] memory holders, uint256 from, uint256 until)
+        internal
+    {
         for (uint256 i = from; i < until && i < f.actions.length; i++) {
             Action memory a = f.actions[i];
             if (a.at > block.timestamp) vm.warp(a.at);
@@ -252,11 +262,18 @@ abstract contract ProductsBase is Test {
         uint256 pid = _issue(f, issuer, pa);
         address escrow = engine.ESCROW();
         address[] memory holders = _holders(f, idx);
-        for (uint256 k = 0; k < f.investorUnits.length; k++) _subscribe(f, pid, holders[k], f.investorUnits[k], f.investorCash[k]);
+        for (uint256 k = 0; k < f.investorUnits.length; k++) {
+            _subscribe(f, pid, holders[k], f.investorUnits[k], f.investorCash[k]);
+        }
         uint256 pushesBefore = pushes;
 
         // The subscriptions are the issuer's, at once: it withdraws them before the strike.
-        assertApproxEqAbs(engine.balanceOf(pid, issuer, CASH), f.issuerProceeds, uint256(TOLERANCE), string.concat(f.name, ": proceeds"));
+        assertApproxEqAbs(
+            engine.balanceOf(pid, issuer, CASH),
+            f.issuerProceeds,
+            uint256(TOLERANCE),
+            string.concat(f.name, ": proceeds")
+        );
         uint256 proceeds = _cashBase(f, f.issuerProceeds);
         vm.prank(issuer);
         engine.withdraw(pid, CASH, proceeds);
@@ -275,9 +292,13 @@ abstract contract ProductsBase is Test {
 
         assertEq(engine.processOf(pid).status, engine.COMPLETED(), string.concat(f.name, ": completed"));
         assertEq(defaulted, f.defaulted, string.concat(f.name, ": default milestone"));
-        assertApproxEqAbs(engine.balanceOf(pid, pa, CASH), f.paFee, uint256(TOLERANCE), string.concat(f.name, ": paying agent fees"));
+        assertApproxEqAbs(
+            engine.balanceOf(pid, pa, CASH), f.paFee, uint256(TOLERANCE), string.concat(f.name, ": paying agent fees")
+        );
         uint256 tol = uint256(TOLERANCE) + (pushes - pushesBefore) * 1e4; // a push rounds down to a base unit
-        for (uint256 k = 0; k < holders.length; k++) _checkHolder(f, pid, holders[k], k, tol);
+        for (uint256 k = 0; k < holders.length; k++) {
+            _checkHolder(f, pid, holders[k], k, tol);
+        }
         _checkEscrow(f, pid, issuer, escrow);
         assertEq(_note(pid).totalSupply(), 0, "redeemed or defaulted: no units left");
     }
@@ -289,7 +310,12 @@ abstract contract ProductsBase is Test {
             int256 pushed = pushedTo[pid][holder][a];
             int256 got = engine.balanceOf(pid, holder, a);
             if (!pushAll) assertEq(pushed, 0, "claim mode: nothing pushed");
-            assertApproxEqAbs(got + pushed, f.expected[k][a], tol, string.concat(f.name, ": holder ", vm.toString(k), " asset ", vm.toString(a)));
+            assertApproxEqAbs(
+                got + pushed,
+                f.expected[k][a],
+                tol,
+                string.concat(f.name, ": holder ", vm.toString(k), " asset ", vm.toString(a))
+            );
             uint256 base = uint256(got * int256(10 ** decimals[f.tokenOf[a]]) / SCALE);
             if (base == 0) continue;
             uint256 before = tokens[f.tokenOf[a]].balanceOf(holder);
@@ -304,7 +330,12 @@ abstract contract ProductsBase is Test {
         for (uint8 a = CASH; a < f.tokenOf.length; a++) {
             assertLt(engine.balanceOf(pid, escrow, a), 1e5, string.concat(f.name, ": escrow emptied")); // dust < 0.00001
             if (f.issuerCollateral[a] != 0 || f.defaulted) {
-                assertApproxEqAbs(engine.balanceOf(pid, issuer, a), f.issuerCollateral[a], uint256(TOLERANCE), string.concat(f.name, ": collateral back to the issuer"));
+                assertApproxEqAbs(
+                    engine.balanceOf(pid, issuer, a),
+                    f.issuerCollateral[a],
+                    uint256(TOLERANCE),
+                    string.concat(f.name, ": collateral back to the issuer")
+                );
             }
         }
     }
@@ -415,7 +446,9 @@ contract ProductsTest is ProductsBase {
         bytes32 id = engine.registerDefinition(f.def);
         address issuer = makeAddr("i");
         vm.prank(issuer);
-        uint256 pid = engine.startProcess(id, 1, _roles(issuer, makeAddr("p")), _assetTokens(f), f.startStep, _none(), "Note", "NOTE");
+        uint256 pid = engine.startProcess(
+            id, 1, _roles(issuer, makeAddr("p")), _assetTokens(f), f.startStep, _none(), "Note", "NOTE"
+        );
         vm.startPrank(issuer);
         tokens[1].approve(address(engine), type(uint256).max);
         tokens[1].mint(issuer, 10_000e6);
@@ -438,6 +471,22 @@ contract ProductsTest is ProductsBase {
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(CreReceiver.InvalidSender.selector, stranger, forwarder));
         engine.onReport("", abi.encode(pid, f.fixStrikeStep, f.actions[0].values));
+    }
+
+    /// A report may carry bytes after its values (the keeper's source records, packages/core report-sources.ts):
+    /// the engine runs the same step with the same values and ignores them.
+    function test_aReportWithSourceRecordsAfterItsValuesRunsTheSame() public {
+        Fixture memory f = _fixture(0);
+        uint256 pid = _issue(f, makeAddr("i"), makeAddr("p"));
+        vm.warp(f.strikeAt);
+        bytes memory report = abi.encode(pid, f.fixStrikeStep, f.actions[0].values);
+        bytes memory trail = abi.encodePacked(
+            bytes32("notes.markets/report-sources/1"), uint256(1), uint256(56), uint256(0xeace), uint256(933)
+        );
+        vm.expectEmit(true, true, false, true, address(engine));
+        emit FlowEngine.ReportProcessed(pid, f.fixStrikeStep, f.actions[0].values, forwarder);
+        vm.prank(forwarder);
+        engine.onReport("", bytes.concat(report, trail));
     }
 
     /// The lens: full definition bytes (CORE and META) for keepers, and running processes' state in one call.
@@ -559,7 +608,8 @@ contract ProductsTest is ProductsBase {
         assertEq(keccak256(engine.definitionCore(id)), keccak256(_slice(f.def, 0, coreLen)));
         // A step pointing at a role that does not exist is refused.
         bytes memory bad = bytes.concat(f.def);
-        uint256 tables = 12 + uint256(uint8(bad[1])) + uint256(uint8(bad[2])) + 2 * uint256(uint8(bad[3])) + 2 * _u16(bad, 4);
+        uint256 tables =
+            12 + uint256(uint8(bad[1])) + uint256(uint8(bad[2])) + 2 * uint256(uint8(bad[3])) + 2 * _u16(bad, 4);
         uint256 so = _u16(bad, tables);
         bad[so + 1] = bytes1(uint8(7));
         vm.expectRevert(Def.BadDefinition.selector);
@@ -578,9 +628,13 @@ contract ProductsTest is ProductsBase {
         FeeOnTransferERC20 fee = new FeeOnTransferERC20();
         address issuer = makeAddr("i");
         address[] memory assetTokens = _assetTokens(f);
-        for (uint256 a = 1; a < assetTokens.length; a++) assetTokens[a] = address(fee);
+        for (uint256 a = 1; a < assetTokens.length; a++) {
+            assetTokens[a] = address(fee);
+        }
         vm.startPrank(issuer);
-        uint256 pid = engine.startProcess(id, 1, _roles(issuer, makeAddr("p")), assetTokens, f.startStep, _none(), "Note", "NOTE");
+        uint256 pid = engine.startProcess(
+            id, 1, _roles(issuer, makeAddr("p")), assetTokens, f.startStep, _none(), "Note", "NOTE"
+        );
         fee.mint(issuer, 1_000_000e6);
         fee.approve(address(engine), type(uint256).max);
         vm.expectRevert(FlowEngine.TransferMismatch.selector);
@@ -625,7 +679,9 @@ contract ProductsTest is ProductsBase {
         engine.setExpectedWorkflowName("notes-keeper-evm");
         bytes10 expected = engine.getExpectedWorkflowName();
         vm.startPrank(forwarder);
-        vm.expectRevert(abi.encodeWithSelector(CreReceiver.InvalidWorkflowName.selector, bytes10("wrongname!"), expected));
+        vm.expectRevert(
+            abi.encodeWithSelector(CreReceiver.InvalidWorkflowName.selector, bytes10("wrongname!"), expected)
+        );
         engine.onReport(abi.encodePacked(wid, bytes10("wrongname!"), author, bytes2(0)), report);
         engine.onReport(abi.encodePacked(wid, expected, author, bytes2(0)), report);
         vm.stopPrank();
@@ -784,7 +840,9 @@ contract ProductsTest is ProductsBase {
 
     function _slice(bytes memory b, uint256 from, uint256 to) internal pure returns (bytes memory out) {
         out = new bytes(to - from);
-        for (uint256 i = from; i < to; i++) out[i - from] = b[i];
+        for (uint256 i = from; i < to; i++) {
+            out[i - from] = b[i];
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -793,18 +851,30 @@ contract ProductsTest is ProductsBase {
     // ---------------------------------------------------------------------------------------------------------
 
     uint256 constant VERIFIER_PK = 0xA11CE;
-    bytes32 constant ATTEST_TYPEHASH = keccak256("EmailAttestation(address holder,bytes32 emailHash,uint64 expiry,uint256 nonce)");
+    bytes32 constant ATTEST_TYPEHASH =
+        keccak256("EmailAttestation(address holder,bytes32 emailHash,uint64 expiry,uint256 nonce)");
 
     function _emailHash(string memory email) internal pure returns (bytes32) {
         return keccak256(abi.encode(keccak256("salt"), email));
     }
 
-    function _attestSig(uint256 pk, address holder, bytes32 h, uint64 expiry, uint256 nonce) internal view returns (bytes memory) {
-        bytes32 domain = keccak256(abi.encode(
-            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-            keccak256("notes.markets"), keccak256("1"), block.chainid, address(engine)
-        ));
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domain, keccak256(abi.encode(ATTEST_TYPEHASH, holder, h, expiry, nonce))));
+    function _attestSig(uint256 pk, address holder, bytes32 h, uint64 expiry, uint256 nonce)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 domain = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("notes.markets"),
+                keccak256("1"),
+                block.chainid,
+                address(engine)
+            )
+        );
+        bytes32 digest = keccak256(
+            abi.encodePacked("\x19\x01", domain, keccak256(abi.encode(ATTEST_TYPEHASH, holder, h, expiry, nonce)))
+        );
         (uint8 v, bytes32 r, bytes32 s_) = vm.sign(pk, digest);
         return abi.encodePacked(r, s_, v);
     }
@@ -812,7 +882,9 @@ contract ProductsTest is ProductsBase {
     function _attest(address holder) internal {
         (,, uint64 nonce) = engine.emailOf(holder);
         uint64 expiry = uint64(block.timestamp + 365 days);
-        engine.attestEmail(holder, _emailHash("a@b.co"), expiry, _attestSig(VERIFIER_PK, holder, _emailHash("a@b.co"), expiry, nonce));
+        engine.attestEmail(
+            holder, _emailHash("a@b.co"), expiry, _attestSig(VERIFIER_PK, holder, _emailHash("a@b.co"), expiry, nonce)
+        );
     }
 
     function _requireEmails() internal {
