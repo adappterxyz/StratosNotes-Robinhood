@@ -3,13 +3,18 @@
  * (docs/SOLANA.md part 2). The hub is NoteHub.sol on the note's home chain, behind its own HomeGatewayV3.
  *   npx tsx scripts/access.ts addresses                  what the hub gateway's setRemoteSvm needs, as bytes32
  *   npx tsx scripts/access.ts init <gateway 0x..>        initialize (router, home chain, hub gateway, cash mint)
- *   npx tsx scripts/access.ts set-home <gateway 0x..>    owner: change the gateway, the gas limit or the verifier
+ *   npx tsx scripts/access.ts set-home <gateway 0x..>    owner: change the router, the gas limit or the verifier
+ *   npx tsx scripts/access.ts set-gateway <gateway 0x..> owner: serve the home chain HOME_SELECTOR through this gateway
+ *                                                        (creates the home's record and inbox), or change it
+ *   npx tsx scripts/access.ts homes                      the home chains served, and their gateways
  *   npx tsx scripts/access.ts state                      settings, and every note offered here
  *   npx tsx scripts/access.ts inbox                      hub messages received
  *   npx tsx scripts/access.ts apply [index] [--loop]     apply hub messages waiting in the inbox (all, or one)
  *   npx tsx scripts/access.ts subscribe <pid> <units>    pay units x price and send SUBSCRIBED home
  *   npx tsx scripts/access.ts claim <pid> <asset> [home 0x..]   claim on Solana, or to a home-chain address
  *   npx tsx scripts/access.ts position <pid> [wallet]
+ * One program serves several home chains: HOME_SELECTOR picks the one a command is for (`apply` without it goes
+ * through every home). The first home's accounts have no home in their addresses (FIRST_HOME_SELECTOR, Base Sepolia).
  * HOME_SELECTOR defaults to Base Sepolia, CASH_MINT to Circle's devnet USDC (the token CCIP carries to and from
  * Base Sepolia), HOME_GAS to 1,500,000 (a SUBSCRIBED costs the gateway about 775,000 on the live engine:
  * scripts/e2e-hub.sh prints it, NoteHub.t.sol bounds it; a claim paid through the CCIP route is printed there too), VERIFIER to nobody (any wallet may subscribe).
@@ -32,13 +37,25 @@ const VERIFIER = process.env.VERIFIER ? new PublicKey(process.env.VERIFIER) : Pu
 
 const KIND: Record<number, string> = { 16: 'OPEN', 17: 'CONFIRMED', 18: 'PROCEEDS' };
 const ENTRY = 122; // kind, id, account, pid, amount, a, b, done
+const FIRST_SELECTOR = BigInt(process.env.FIRST_HOME_SELECTOR ?? '10344971235874465080'); // Base Sepolia
+/** Every home chain notes.markets runs: Base Sepolia, BNB Chain testnet, Robinhood Chain testnet. */
+const KNOWN_HOMES = (process.env.HOME_SELECTORS ?? '10344971235874465080,13264668187771770619,2032988798112970440')
+  .split(',')
+  .map((x) => BigInt(x.trim()));
 const state = pda([Buffer.from('state')], ACCESS);
-const inbox = pda([Buffer.from('inbox')], ACCESS);
 const vault = pda([Buffer.from('vault')], ACCESS);
 const sender = pda([Buffer.from('ccip_sender')], ACCESS);
-const noteOf = (pid: Buffer) => pda([Buffer.from('note'), pid], ACCESS);
+/** The home's part of an address: nothing for the first home, its selector for the others. */
+const tagOf = (sel: bigint) => (sel === FIRST_SELECTOR ? Buffer.alloc(0) : u64le(sel));
+const homeOf = (sel: bigint) => pda([Buffer.from('home'), u64le(sel)], ACCESS);
+const inboxOf = (sel: bigint) => pda([Buffer.from('inbox'), tagOf(sel)], ACCESS);
+const noteOf = (pid: Buffer, sel = HOME_SELECTOR) => pda([Buffer.from('note'), tagOf(sel), pid], ACCESS);
 const subOf = (nonce: bigint) => pda([Buffer.from('sub'), u64le(nonce)], ACCESS);
-const positionOf = (pid: Buffer, holder: PublicKey) => pda([Buffer.from('pos'), pid, holder.toBuffer()], ACCESS);
+const positionOf = (pid: Buffer, holder: PublicKey, sel = HOME_SELECTOR) =>
+  pda([Buffer.from('pos'), tagOf(sel), pid, holder.toBuffer()], ACCESS);
+const inbox = inboxOf(HOME_SELECTOR);
+/** The home chain a subscription account belongs to (accounts from before several homes: the first). */
+const subHome = (d: Buffer) => (d.length >= 137 ? d.readBigUInt64LE(129) : FIRST_SELECTOR);
 const disc = (name: string) => createHash('sha256').update(`global:${name}`).digest().subarray(0, 8);
 const accountDisc = (name: string) => createHash('sha256').update(`account:${name}`).digest().subarray(0, 8);
 const hex = (k: PublicKey) => `0x${k.toBuffer().toString('hex')}`;
@@ -123,9 +140,10 @@ type Entry = {
   b: bigint;
   done: boolean;
 };
-async function readInbox(): Promise<Entry[]> {
-  const acc = await conn.getAccountInfo(inbox);
-  if (!acc) throw new Error(`no inbox account ${inbox.toBase58()}`);
+async function readInbox(sel = HOME_SELECTOR, missingOk = false): Promise<Entry[]> {
+  const acc = await conn.getAccountInfo(inboxOf(sel));
+  if (!acc && missingOk) return [];
+  if (!acc) throw new Error(`no inbox account ${inboxOf(sel).toBase58()}: is home ${sel} set (set-gateway)?`);
   const d = acc.data;
   const n = d.readUInt32LE(17);
   return Array.from({ length: n }, (_, i) => {
@@ -155,7 +173,8 @@ const extraArgs = () => {
 };
 
 /** Apply one hub message: an OPEN to its note, a CONFIRMED to its subscription, a PROCEEDS to its recipient. */
-async function apply(e: Entry, me = payer()) {
+async function apply(e: Entry, sel = HOME_SELECTOR, me = payer()) {
+  const inbox = inboxOf(sel);
   const s = await readState();
   const program = await tokenProgramOf(s.cashMint);
   const vaultToken = getAssociatedTokenAddressSync(s.cashMint, vault, true, program);
@@ -166,8 +185,8 @@ async function apply(e: Entry, me = payer()) {
       [
         new TransactionInstruction({
           programId: ACCESS,
-          keys: [rw(inbox), rw(noteOf(e.pid)), signer, ro(SystemProgram.programId)],
-          data: Buffer.concat([disc('apply_open'), Buffer.from([e.index]), e.pid]),
+          keys: [ro(state), rw(inbox), rw(noteOf(e.pid, sel)), signer, ro(SystemProgram.programId)],
+          data: Buffer.concat([disc('apply_open'), Buffer.from([e.index]), u64le(sel), e.pid]),
         }),
       ],
       [me],
@@ -186,10 +205,10 @@ async function apply(e: Entry, me = payer()) {
           programId: ACCESS,
           keys: [
             ro(state),
-            rw(inbox),
             rw(sub),
-            rw(noteOf(e.pid)),
-            rw(positionOf(e.pid, holder)),
+            rw(inbox),
+            rw(noteOf(e.pid, sel)),
+            rw(positionOf(e.pid, holder, sel)),
             ro(holder),
             rw(getAssociatedTokenAddressSync(s.cashMint, holder, true, program)),
             ro(s.cashMint),
@@ -216,7 +235,7 @@ async function apply(e: Entry, me = payer()) {
           keys: [
             ro(state),
             rw(inbox),
-            rw(noteOf(e.pid)),
+            rw(noteOf(e.pid, sel)),
             ro(recipient),
             rw(getAssociatedTokenAddressSync(s.cashMint, recipient, true, program)),
             ro(s.cashMint),
@@ -227,7 +246,7 @@ async function apply(e: Entry, me = payer()) {
             ro(ASSOCIATED_TOKEN_PROGRAM_ID),
             ro(SystemProgram.programId),
           ],
-          data: Buffer.concat([disc('apply_proceeds'), Buffer.from([e.index])]),
+          data: Buffer.concat([disc('apply_proceeds'), Buffer.from([e.index]), u64le(sel)]),
         }),
       ],
       [me],
@@ -238,14 +257,18 @@ async function apply(e: Entry, me = payer()) {
 }
 
 /** Apply everything waiting; a message that fails is logged and left for the next pass. */
-export async function applyWaiting() {
+export async function applyWaiting(homes: bigint[] = process.env.HOME_SELECTOR ? [HOME_SELECTOR] : KNOWN_HOMES) {
   let done = 0;
-  for (const e of (await readInbox()).filter((x) => !x.done)) {
-    try {
-      await apply(e);
-      done++;
-    } catch (err) {
-      console.log(`inbox ${e.index} (${KIND[e.kind] ?? e.kind}) not applied: ${(err as Error).message.split('\n')[0]}`);
+  for (const sel of homes) {
+    for (const e of (await readInbox(sel, true)).filter((x) => !x.done)) {
+      try {
+        await apply(e, sel);
+        done++;
+      } catch (err) {
+        console.log(
+          `home ${sel} inbox ${e.index} (${KIND[e.kind] ?? e.kind}) not applied: ${(err as Error).message.split('\n')[0]}`,
+        );
+      }
     }
   }
   return done;
@@ -262,10 +285,13 @@ if (cmd === 'addresses') {
         sender: sender.toBase58(),
         senderBytes32: hex(sender),
         state: state.toBase58(),
+        homeSelector: HOME_SELECTOR.toString(),
+        home: homeOf(HOME_SELECTOR).toBase58(),
         inbox: inbox.toBase58(),
         vault: vault.toBase58(),
-        accounts: [hex(state), hex(inbox)],
-        writableBitmap: 2,
+        // What a hub message's delivery names, in the program's order: state, the home's record, its inbox (writable).
+        accounts: [hex(state), hex(homeOf(HOME_SELECTOR)), hex(inbox)],
+        writableBitmap: 4,
         cashMint: CASH_MINT.toBase58(),
         cashMintBytes32: hex(CASH_MINT),
       },
@@ -277,7 +303,7 @@ if (cmd === 'addresses') {
   const me = payer();
   const settings = Buffer.concat([
     ROUTER.toBuffer(),
-    u64le(HOME_SELECTOR),
+    u64le(FIRST_SELECTOR),
     evm(args[0], 32),
     extraArgs(),
     VERIFIER.toBuffer(),
@@ -317,6 +343,33 @@ if (cmd === 'addresses') {
       ],
       [me],
       'home set',
+    );
+  }
+} else if (cmd === 'set-gateway') {
+  const me = payer();
+  await send(
+    [
+      new TransactionInstruction({
+        programId: ACCESS,
+        keys: [
+          ro(state),
+          rw(homeOf(HOME_SELECTOR)),
+          rw(inbox),
+          { pubkey: me.publicKey, isSigner: true, isWritable: true },
+          ro(SystemProgram.programId),
+        ],
+        data: Buffer.concat([disc('set_gateway'), u64le(HOME_SELECTOR), evm(args[0], 32), extraArgs()]),
+      }),
+    ],
+    [me],
+    `home ${HOME_SELECTOR} is served through ${args[0]}`,
+  );
+} else if (cmd === 'homes') {
+  for (const sel of KNOWN_HOMES) {
+    const acc = await conn.getAccountInfo(homeOf(sel));
+    console.log(
+      sel.toString(),
+      acc ? `gateway 0x${acc.data.subarray(28, 48).toString('hex')}, inbox ${inboxOf(sel).toBase58()}` : 'not served',
     );
   }
 } else if (cmd === 'state') {
@@ -364,7 +417,7 @@ if (cmd === 'addresses') {
   const index = args.find((a) => /^\d+$/.test(a));
   if (index !== undefined) {
     const e = (await readInbox())[Number(index)];
-    if (!e || e.done) throw new Error(`nothing waiting at inbox ${index}`);
+    if (!e || e.done) throw new Error(`nothing waiting at inbox ${index} of home ${HOME_SELECTOR}`);
     await apply(e);
   } else {
     for (;;) {
@@ -387,6 +440,7 @@ if (cmd === 'addresses') {
   const attested = !s.verifier.equals(PublicKey.default) && (await conn.getAccountInfo(attestation));
   const keys = [
     rw(state),
+    ro(homeOf(HOME_SELECTOR)),
     rw(noteOf(pid)),
     rw(subOf(s.nonce + 1n)),
     ro(attested ? attestation : ACCESS), // the program id stands for "no attestation account"
@@ -399,7 +453,7 @@ if (cmd === 'addresses') {
     ro(s.router),
     ro(program),
     ro(SystemProgram.programId),
-    ...(await routerAccounts(sender, s.homeSelector)),
+    ...(await routerAccounts(sender, HOME_SELECTOR)),
   ];
   await send(
     [
@@ -407,7 +461,7 @@ if (cmd === 'addresses') {
       new TransactionInstruction({
         programId: ACCESS,
         keys,
-        data: Buffer.concat([disc('subscribe'), pid, u64le(units), u64le(maxFee)]),
+        data: Buffer.concat([disc('subscribe'), u64le(HOME_SELECTOR), pid, u64le(units), u64le(maxFee)]),
       }),
     ],
     [me],
@@ -426,14 +480,22 @@ if (cmd === 'addresses') {
         programId: ACCESS,
         keys: [
           rw(state),
+          ro(homeOf(HOME_SELECTOR)),
           ro(positionOf(pid, me.publicKey)),
           rw(sender),
           { pubkey: me.publicKey, isSigner: true, isWritable: true },
           ro(s.router),
           ro(SystemProgram.programId),
-          ...(await routerAccounts(sender, s.homeSelector)),
+          ...(await routerAccounts(sender, HOME_SELECTOR)),
         ],
-        data: Buffer.concat([disc('claim'), pid, Buffer.from([Number(args[1])]), home, u64le(maxFee)]),
+        data: Buffer.concat([
+          disc('claim'),
+          u64le(HOME_SELECTOR),
+          pid,
+          Buffer.from([Number(args[1])]),
+          home,
+          u64le(maxFee),
+        ]),
       }),
     ],
     [me],
@@ -444,6 +506,9 @@ if (cmd === 'addresses') {
   const me = payer();
   const s = await readState();
   const maxFee = BigInt(process.env.MAX_FEE ?? 100_000_000);
+  const subAcc = await conn.getAccountInfo(subOf(BigInt(args[0])));
+  if (!subAcc) throw new Error(`no subscription ${args[0]}`);
+  const sel = subHome(subAcc.data);
   await send(
     [
       ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
@@ -452,11 +517,12 @@ if (cmd === 'addresses') {
         keys: [
           ro(state),
           rw(subOf(BigInt(args[0]))),
+          ro(homeOf(sel)),
           rw(sender),
           { pubkey: me.publicKey, isSigner: true, isWritable: true },
           ro(s.router),
           ro(SystemProgram.programId),
-          ...(await routerAccounts(sender, s.homeSelector)),
+          ...(await routerAccounts(sender, sel)),
         ],
         data: Buffer.concat([disc('cancel'), u64le(maxFee)]),
       }),
@@ -471,6 +537,6 @@ if (cmd === 'addresses') {
   console.log(`${holder.toBase58()} holds ${acc ? acc.data.readBigUInt64LE(72) : 0n} unit(s) of note ${args[0]}`);
 } else {
   console.log(
-    'commands: addresses | init <gateway> | set-home <gateway> | state | inbox | apply [index] [--loop] | subscribe <pid> <units> | claim <pid> <asset> [home] | cancel <subscription number> | position <pid> [wallet]',
+    'commands: addresses | init <gateway> | set-home <gateway> | set-gateway <gateway> | homes | state | inbox | apply [index] [--loop] | subscribe <pid> <units> | claim <pid> <asset> [home] | cancel <subscription number> | position <pid> [wallet]',
   );
 }

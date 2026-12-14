@@ -8,8 +8,12 @@
  * units, and records each wallet's position. At home: the NoteHub holds those units behind its own HomeGatewayV3
  * (the collateral gateway's Solana peer is the vault; a gateway has one peer per chain) and pays claims, on Solana
  * through the route (USDC over CCIP, a flat fee) or to a home-chain address.
+ *
+ * One program serves several home chains. The record's own home chain is the first (`access.home`); the others are
+ * under `access.homes`, by chain key. A home without a route pays claims at home only.
  */
-import { CASH_TOKENS } from './products/params';
+import { XC_CHAINS } from './crosschain';
+import { CASH_TOKENS, type NoteChain } from './products/params';
 import {
   bytes32ToSolana,
   isSolanaAddress,
@@ -58,6 +62,22 @@ export interface SolanaAccessRecord {
     routeFee: string;
     [k: string]: unknown;
   };
+  /** Other home chains the same program serves, by chain key. */
+  homes?: Record<string, SolanaAccessHome>;
+  [k: string]: unknown;
+}
+
+/** A home chain other than the record's own: its hub, and its inbox in the program. */
+export interface SolanaAccessHome {
+  gateway: string;
+  hub: string;
+  /** The conversion route for claims paid on Solana; absent: claims are paid on the home chain only. */
+  route?: string;
+  cash: string;
+  routeFee?: string;
+  /** The home's inbox in the program (PDA ["inbox", selector LE]). */
+  inbox: string;
+  block?: number;
   [k: string]: unknown;
 }
 
@@ -90,6 +110,17 @@ export function checkSolanaAccess(x: SolanaDeployment): string[] {
   if (!cash || a.home.cash.toLowerCase() !== cash.toLowerCase())
     e.push(`access home cash ${a.home.cash} is not the cash of ${x.home.chain}`);
   if (!/^\d+$/.test(a.home.routeFee ?? '')) e.push('access route fee is not a number');
+  for (const [key, h] of Object.entries(a.homes ?? {})) {
+    if (key === x.home.chain) e.push(`access homes names the record's own home chain ${key}`);
+    if (!XC_CHAINS[key as NoteChain]) e.push(`access home ${key} is not a note chain`);
+    for (const k of ['gateway', 'hub', 'cash'] as const)
+      if (!addr.test(h?.[k] ?? '')) e.push(`access home ${key} ${k} is not an address`);
+    if (h?.route !== undefined && !addr.test(h.route)) e.push(`access home ${key} route is not an address`);
+    if (!isSolanaAddress(h?.inbox)) e.push(`access home ${key} inbox is not a Solana address`);
+    const c = CASH_TOKENS[key];
+    if (c && h?.cash && h.cash.toLowerCase() !== c.toLowerCase())
+      e.push(`access home ${key} cash ${h.cash} is not the cash of ${key}`);
+  }
   return e;
 }
 
@@ -112,15 +143,55 @@ export function servedSolanaAccess(x: SolanaDeployment) {
     cashDecimals: SOLANA_USDC[chain].decimals,
     cashSymbol: 'USDC',
     homeSelector: x.home.selector,
+    /** The program's first home: its accounts have no home in their addresses (accessHomeTag). */
+    firstHomeSelector: x.home.selector,
     gateway: a.home.gateway,
     hub: a.home.hub,
-    route: a.home.route,
+    /** Empty: no route, claims are paid on the home chain only. */
+    route: a.home.route as string,
     cash: a.home.cash,
     routeFee: a.home.routeFee,
     hubBlock: a.home.block ?? 0,
   };
 }
 export type ServedSolanaAccess = NonNullable<ReturnType<typeof servedSolanaAccess>>;
+
+/**
+ * Investing from Solana in notes of the home chain `key`, per cluster whose program serves it: the record's own
+ * home, or one of its `access.homes`.
+ */
+export function servedSolanaAccessFor(sols: readonly SolanaDeployment[], key: string): ServedSolanaAccess[] {
+  const out: ServedSolanaAccess[] = [];
+  for (const x of sols) {
+    const first = servedSolanaAccess(x);
+    if (!first) continue;
+    if (x.home.chain === key) out.push(first);
+    const h = solanaAccessOf(x)?.homes?.[key];
+    const chain = XC_CHAINS[key as NoteChain];
+    if (!h || !chain || x.home.chain === key) continue;
+    out.push({
+      ...first,
+      inbox: h.inbox,
+      homeSelector: chain.selector,
+      gateway: h.gateway,
+      hub: h.hub,
+      route: h.route ?? '',
+      cash: h.cash,
+      routeFee: h.routeFee ?? '0',
+      hubBlock: h.block ?? 0,
+    });
+  }
+  return out;
+}
+
+/** The home's part of its accounts' addresses: nothing for the program's first home, the selector (LE) otherwise. */
+export function accessHomeTag(cfg: { homeSelector: string; firstHomeSelector: string }): Uint8Array {
+  if (cfg.homeSelector === cfg.firstHomeSelector) return new Uint8Array(0);
+  const out = new Uint8Array(8);
+  let n = BigInt(cfg.homeSelector);
+  for (let i = 0; i < 8; i++, n >>= 8n) out[i] = Number(n & 0xffn);
+  return out;
+}
 
 // --- Ids ----------------------------------------------------------------------------------------------------------
 
@@ -142,7 +213,7 @@ export const accessHolder = (wallet: string): `0x${string}` => solanaToBytes32(w
 
 // --- Accounts -----------------------------------------------------------------------------------------------------
 
-/** A note offered on Solana (PDA ["note", pid]). Amounts in the cash mint's base units, units whole. */
+/** A note offered on Solana (PDA ["note", home tag, pid]). Amounts in the cash mint's base units, units whole. */
 export interface AccessNote {
   pid: bigint;
   price: bigint;
@@ -184,13 +255,15 @@ export interface AccessSub {
   status: AccessSubStatus;
   /** When it was sent, or when the hub was last asked to cancel it (unix seconds; 0 on an account from before). */
   askedAt: number;
+  /** The note's home chain selector (0 on an account from before: the program's first home). */
+  home: bigint;
 }
 /** How long a subscription waits for the hub's answer before a cancel may be asked, seconds (the program's). */
 export const ACCESS_CANCEL_AFTER = 3600;
 
 /**
- * Sub: 8-byte discriminator, id, pid, holder (32 each), units, cash (8 each), status (1), asked_at (8; absent on an
- * account made before cancels existed).
+ * Sub: 8-byte discriminator, id, pid, holder (32 each), units, cash (8 each), status (1), asked_at (8), home (8);
+ * the last two are absent on an account made before cancels and several homes existed.
  */
 export function decodeAccessSub(d: Uint8Array): AccessSub | null {
   if (d.length < 121) return null;
@@ -204,15 +277,19 @@ export function decodeAccessSub(d: Uint8Array): AccessSub | null {
     cash: leUint(d, 112, 8),
     status,
     askedAt: d.length >= ACCESS_SUB_SIZE ? Number(leUint(d, 121, 8)) : 0,
+    home: d.length >= ACCESS_SUB_SIZE ? leUint(d, 129, 8) : 0n,
   };
 }
+/** Whether a subscription belongs to the home `cfg` is for. */
+export const accessSubIsOf = (s: AccessSub, cfg: { homeSelector: string; firstHomeSelector: string }): boolean =>
+  (s.home === 0n ? cfg.firstHomeSelector : s.home.toString()) === cfg.homeSelector;
 /** Where a Sub account's holder sits, for a getProgramAccounts filter. */
 export const ACCESS_SUB_HOLDER_OFFSET = 72;
-export const ACCESS_SUB_SIZE = 129;
+export const ACCESS_SUB_SIZE = 137;
 /** A Sub account made before cancels existed: listed too, never cancellable. */
 export const ACCESS_SUB_SIZE_V1 = 121;
 
-/** A wallet's units of a note (PDA ["pos", pid, holder]): 8-byte discriminator, pid, holder, units. */
+/** A wallet's units of a note (PDA ["pos", home tag, pid, holder]; the address alone tells the home): 8-byte discriminator, pid, holder, units. */
 export interface AccessPosition {
   pid: bigint;
   holder: string;

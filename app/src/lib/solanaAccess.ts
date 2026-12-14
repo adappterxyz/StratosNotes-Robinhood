@@ -11,8 +11,10 @@ import {
   ACCESS_SUB_HOLDER_OFFSET,
   ACCESS_SUB_SIZE,
   ACCESS_SUB_SIZE_V1,
+  accessHomeTag,
   accessNonceOf,
   accessPidBytes,
+  accessSubIsOf,
   decodeAccessInbox,
   decodeAccessNote,
   decodeAccessPosition,
@@ -56,17 +58,22 @@ export const accessAddressLink = (cfg: ServedSolanaAccess, a: string) => SOLANA_
 
 const keys = (w: Web3, cfg: ServedSolanaAccess) => {
   const program = new w.PublicKey(cfg.program);
+  // One program serves several home chains: a home's notes, positions and inbox carry it in their addresses.
+  const tag = accessHomeTag(cfg);
   return {
     program,
     state: new w.PublicKey(cfg.state),
+    home: pda(w, [enc('home'), u64le(BigInt(cfg.homeSelector))], program),
+    selector: u64le(BigInt(cfg.homeSelector)),
     inbox: new w.PublicKey(cfg.inbox),
     vault: new w.PublicKey(cfg.vault),
     sender: new w.PublicKey(cfg.sender),
     router: new w.PublicKey(cfg.router),
     mint: new w.PublicKey(cfg.cashMint),
-    note: (pid: bigint) => pda(w, [enc('note'), accessPidBytes(pid)], program),
+    note: (pid: bigint) => pda(w, [enc('note'), tag, accessPidBytes(pid)], program),
     sub: (nonce: bigint) => pda(w, [enc('sub'), u64le(nonce)], program),
-    position: (pid: bigint, holder: PublicKey) => pda(w, [enc('pos'), accessPidBytes(pid), holder.toBytes()], program),
+    position: (pid: bigint, holder: PublicKey) =>
+      pda(w, [enc('pos'), tag, accessPidBytes(pid), holder.toBytes()], program),
     attestation: (wallet: PublicKey) => pda(w, [enc('attest'), wallet.toBytes()], program),
   };
 };
@@ -113,10 +120,17 @@ export async function accessHoldings(
     of(ACCESS_SUB_SIZE_V1, ACCESS_SUB_HOLDER_OFFSET),
   ]);
   const subs = [...subsNow, ...subsV1];
+  const k = keys(w, cfg);
+  const me = new w.PublicKey(owner);
   return {
-    positions: pos.flatMap((a) => decodeAccessPosition(a.account.data) ?? []).filter((p) => p.units > 0n),
+    // A position does not name its home: its address does.
+    positions: pos.flatMap((a) => {
+      const p = decodeAccessPosition(a.account.data);
+      return p && p.units > 0n && k.position(p.pid, me).equals(a.pubkey) ? [p] : [];
+    }),
     subs: subs
       .flatMap((a) => decodeAccessSub(a.account.data) ?? [])
+      .filter((x) => accessSubIsOf(x, cfg))
       .sort((a, b) => Number(accessNonceOf(b.id) - accessNonceOf(a.id))),
   };
 }
@@ -162,6 +176,7 @@ export async function subscribeFromSolana(
       programId: k.program,
       keys: [
         rw(k.state),
+        ro(k.home),
         rw(k.note(pid)),
         rw(k.sub(nonce)),
         // No verifier: no attestation account (the program id stands for "none").
@@ -177,7 +192,7 @@ export async function subscribeFromSolana(
         ro(w.SystemProgram.programId),
         ...(await routerAccounts(w, conn, k.router, k.sender, BigInt(cfg.homeSelector))),
       ],
-      data: cat(SUBSCRIBE, accessPidBytes(pid), u64le(units), u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
+      data: cat(SUBSCRIBE, k.selector, accessPidBytes(pid), u64le(units), u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
     }),
   ]);
 }
@@ -212,6 +227,7 @@ export async function claimFromSolana(
       programId: k.program,
       keys: [
         rw(k.state),
+        ro(k.home),
         ro(k.position(pid, me)),
         rw(k.sender),
         signer(me),
@@ -219,7 +235,7 @@ export async function claimFromSolana(
         ro(w.SystemProgram.programId),
         ...(await routerAccounts(w, conn, k.router, k.sender, BigInt(cfg.homeSelector))),
       ],
-      data: cat(CLAIM, accessPidBytes(pid), [asset], to, u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
+      data: cat(CLAIM, k.selector, accessPidBytes(pid), [asset], to, u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
     }),
   ]);
 }
@@ -244,6 +260,7 @@ export async function cancelFromSolana(
       keys: [
         ro(k.state),
         rw(k.sub(accessNonceOf(sub.id))),
+        ro(k.home),
         rw(k.sender),
         signer(me),
         ro(k.router),
@@ -274,8 +291,8 @@ export async function applyOnSolana(
     return signAndSend(w, conn, wallet, [
       new w.TransactionInstruction({
         programId: k.program,
-        keys: [rw(k.inbox), rw(k.note(e.pid)), signer(me), system],
-        data: cat(APPLY_OPEN, [e.index], accessPidBytes(e.pid)) as never,
+        keys: [ro(k.state), rw(k.inbox), rw(k.note(e.pid)), signer(me), system],
+        data: cat(APPLY_OPEN, [e.index], k.selector, accessPidBytes(e.pid)) as never,
       }),
     ]);
   const mintAcc = await conn.getAccountInfo(k.mint);
@@ -293,8 +310,8 @@ export async function applyOnSolana(
         programId: k.program,
         keys: [
           ro(k.state),
-          rw(k.inbox),
           rw(sub),
+          rw(k.inbox),
           rw(k.note(e.pid)),
           rw(k.position(e.pid, holder)),
           ro(holder),
@@ -330,7 +347,7 @@ export async function applyOnSolana(
         ataProgram,
         system,
       ],
-      data: cat(APPLY_PROCEEDS, [e.index]) as never,
+      data: cat(APPLY_PROCEEDS, [e.index], k.selector) as never,
     }),
   ]);
 }

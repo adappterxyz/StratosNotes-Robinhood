@@ -3,6 +3,8 @@
  * installed `solana` CLI cannot read the program file (an SBPF v3 build with a 3.x CLI).
  *   npx tsx scripts/deploy-program.ts <program.so> <program-keypair.json>
  * The payer is the upgrade authority. Safe to run again: it resumes a buffer whose keypair it saved.
+ * A program that exists already is upgraded (the payer must be its upgrade authority). If the new file is larger
+ * than the program's data, make room first: `solana program extend <program id> <bytes>`.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {
@@ -33,8 +35,15 @@ const u32 = (n: number) => {
   return b;
 };
 
-if (await conn.getAccountInfo(program.publicKey))
-  throw new Error(`${program.publicKey} exists already (an upgrade is not handled here)`);
+const upgrade = !!(await conn.getAccountInfo(program.publicKey));
+const programData = PublicKey.findProgramAddressSync([program.publicKey.toBuffer()], LOADER)[0];
+if (upgrade) {
+  const room = (await conn.getAccountInfo(programData))!.data.length - PROGRAMDATA_META;
+  if (room < elf.length)
+    throw new Error(
+      `the program has room for ${room} bytes, the file is ${elf.length}: extend it by ${elf.length - room} first`,
+    );
+}
 
 // The buffer: its keypair is kept next to the program file until the deploy is done, to resume after a failure.
 const bufferKeyPath = `${soPath}.buffer.json`;
@@ -116,7 +125,29 @@ for (let round = 1; round <= 8; round++) {
   await new Promise((r) => setTimeout(r, 4000));
 }
 
-const programData = PublicKey.findProgramAddressSync([program.publicKey.toBuffer()], LOADER)[0];
+if (upgrade) {
+  await send(
+    [
+      new TransactionInstruction({
+        programId: LOADER,
+        keys: [
+          { pubkey: programData, isSigner: false, isWritable: true },
+          { pubkey: program.publicKey, isSigner: false, isWritable: true },
+          { pubkey: buffer.publicKey, isSigner: false, isWritable: true },
+          { pubkey: me.publicKey, isSigner: false, isWritable: true }, // the buffer's lamports come back here
+          { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+          { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+          { pubkey: me.publicKey, isSigner: true, isWritable: false },
+        ],
+        data: u32(3), // Upgrade
+      }),
+    ],
+    [me],
+    'upgraded',
+  );
+  console.log(`program ${program.publicKey.toBase58()} upgraded (${elf.length} bytes)`);
+  process.exit(0);
+}
 await send(
   [
     SystemProgram.createAccount({

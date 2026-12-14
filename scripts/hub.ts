@@ -50,12 +50,19 @@ const record = evmSpoke
     ? (JSON.parse(readFileSync(process.env.SOLANA_RECORD, 'utf8')) as SolanaDeployment)
     : read<SolanaDeployment>(`deployments/solana/${process.env.CLUSTER ?? 'devnet'}.json`);
 const solanaAccess = record ? solanaAccessOf(record) : undefined;
-if (record && (!solanaAccess || record.home.chain !== chainKey))
+// The program on Solana serves several home chains: the record's own (access.home) and those under access.homes,
+// which have no route (claims of their notes are paid on the home chain).
+const solanaHome = !solanaAccess
+  ? undefined
+  : record!.home.chain === chainKey
+    ? solanaAccess.home
+    : solanaAccess.homes?.[chainKey];
+if (record && !solanaHome)
   throw new Error(`no hub for ${chainKey} in the Solana record (SPOKE=<chain> names an EVM spoke)`);
 const access = {
   home: evmSpoke
     ? { hub: spokes!.home.hub, gateway: spokes!.home.gateway, route: evmSpoke.homeRoute }
-    : { hub: solanaAccess!.home.hub, gateway: solanaAccess!.home.gateway, route: solanaAccess!.home.route },
+    : { hub: solanaHome!.hub, gateway: solanaHome!.gateway, route: solanaHome!.route as string | undefined },
 };
 const hub = access.home.hub as Address;
 const selector = BigInt(evmSpoke?.selector ?? record!.solana.selector);

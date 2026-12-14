@@ -19,8 +19,12 @@
 //! Message bytes are the hub's (HubMessages.sol): seven 32-byte words, big-endian:
 //! kind, id, account, pid, amount, a, b.
 //!
-//! Trust: a hub message is accepted only through the router's off-ramp for the home chain and only from the
-//! home gateway, which sends hub messages only for its hub. The owner sets the home gateway, the verifier and
+//! Homes: one program serves notes of several home chains. Each has a `Home` record (its gateway) and its own
+//! inbox; a note, a position and a subscription belong to one home. The first home's accounts keep the addresses
+//! they had when it was the only one (`home_tag`).
+//!
+//! Trust: a hub message is accepted only through the router's off-ramp for its home chain and only from that
+//! home's gateway, which sends hub messages only for its hub. The owner sets the home gateway, the verifier and
 //! the pause; it cannot move investors' money. Positions are not transferable here.
 
 use anchor_lang::prelude::*;
@@ -43,6 +47,7 @@ use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, Tran
 declare_id!("9dm1LhMm1BiRTjBbZbz9FqEtToj8rDT4SvDmwqUrnt8T");
 
 pub const STATE_SEED: &[u8] = b"state";
+pub const HOME_SEED: &[u8] = b"home";
 pub const INBOX_SEED: &[u8] = b"inbox";
 pub const NOTE_SEED: &[u8] = b"note";
 pub const SUB_SEED: &[u8] = b"sub";
@@ -125,11 +130,25 @@ pub mod notes_access {
             AccessError::BadInputs
         );
         let s = &mut ctx.accounts.state;
+        // The first home's selector is part of its accounts' addresses: it does not change.
+        require!(home_selector == s.home_selector, AccessError::BadInputs);
         s.router = router;
-        s.home_selector = home_selector;
         s.home_gateway = home_gateway;
         s.extra_args = extra_args;
         s.verifier = verifier;
+        Ok(())
+    }
+
+    /// Owner: serve notes of the home chain `selector` through its hub's gateway (creating the home's record and
+    /// inbox), or change that gateway or the extra args of messages sent to it.
+    pub fn set_gateway(ctx: Context<SetGateway>, selector: u64, gateway: [u8; 32], extra_args: Vec<u8>) -> Result<()> {
+        require!(extra_args.len() <= MAX_EXTRA_ARGS, AccessError::BadInputs);
+        require!(selector != 0 && is_evm_address(&gateway), AccessError::BadInputs);
+        let h = &mut ctx.accounts.home;
+        h.selector = selector;
+        h.gateway = gateway;
+        h.extra_args = extra_args;
+        emit!(GatewaySet { selector, gateway });
         Ok(())
     }
 
@@ -161,9 +180,9 @@ pub mod notes_access {
 
     /// Called by the CCIP off-ramp. Writes a hub message from the home gateway to the inbox.
     pub fn ccip_receive(ctx: Context<CcipReceive>, message: Any2SvmMessage) -> Result<()> {
-        let state = &ctx.accounts.state;
-        require!(message.source_chain_selector == state.home_selector, AccessError::UnknownSender);
-        require!(is_home_gateway(&message.sender, &state.home_gateway), AccessError::UnknownSender);
+        let home = &ctx.accounts.home;
+        require!(message.source_chain_selector == home.selector, AccessError::UnknownSender);
+        require!(is_home_gateway(&message.sender, &home.gateway), AccessError::UnknownSender);
         let m = decode_message(&message.data)?;
         require!(
             m.kind == KIND_OPEN || m.kind == KIND_CONFIRMED || m.kind == KIND_PROCEEDS,
@@ -197,8 +216,10 @@ pub mod notes_access {
         Ok(())
     }
 
-    /// Anyone: apply an OPEN at inbox `index`: the note `pid` is offered here on these terms.
-    pub fn apply_open(ctx: Context<ApplyOpen>, index: u8, pid: [u8; 32]) -> Result<()> {
+    /// Anyone: apply an OPEN at index `index` of home `selector`'s inbox: its note `pid` is offered here on these
+    /// terms.
+    pub fn apply_open(ctx: Context<ApplyOpen>, index: u8, selector: u64, pid: [u8; 32]) -> Result<()> {
+        let _ = selector;
         let e = take_entry(&mut ctx.accounts.inbox, index, KIND_OPEN)?;
         require!(e.pid == pid, AccessError::WrongAccount);
         let n = &mut ctx.accounts.note;
@@ -213,11 +234,12 @@ pub mod notes_access {
         Ok(())
     }
 
-    /// Subscribe to `units` whole units of note `pid`: pays units x price in the cash mint. The CCIP fee is paid
+    /// Subscribe to `units` whole units of note `pid` of home `selector`: pays units x price in the cash mint. The CCIP fee is paid
     /// in SOL: at most `max_fee` lamports leave the caller, and what the router does not take comes back.
     /// Remaining accounts: the router's `ccip_send` accounts, in its order (the program's sender among them).
     pub fn subscribe<'info>(
         ctx: Context<'_, '_, 'info, 'info, Subscribe<'info>>,
+        selector: u64,
         pid: [u8; 32],
         units: u64,
         max_fee: u64,
@@ -259,7 +281,8 @@ pub mod notes_access {
         let holder = ctx.accounts.user.key();
         let data = encode_message(KIND_SUBSCRIBED, &id, &holder.to_bytes(), &pid, units, 0, &[0u8; 32]);
         let message_id = send_home(
-            state,
+            &ctx.accounts.home,
+            state.sender_bump,
             &ctx.accounts.router.to_account_info(),
             &ctx.accounts.ccip_sender.to_account_info(),
             &ctx.accounts.user.to_account_info(),
@@ -276,6 +299,7 @@ pub mod notes_access {
         s.cash = cash;
         s.status = SUB_PENDING;
         s.asked_at = Clock::get()?.unix_timestamp;
+        s.home = selector;
         ctx.accounts.state.nonce = nonce;
         emit!(Subscribed { id, pid, holder, units, cash, nonce, message_id });
         Ok(())
@@ -293,7 +317,8 @@ pub mod notes_access {
         s.asked_at = now;
         let data = encode_message(KIND_CANCEL, &s.id, &s.holder.to_bytes(), &s.pid, s.units, 0, &[0u8; 32]);
         let message_id = send_home(
-            &ctx.accounts.state,
+            &ctx.accounts.home,
+            ctx.accounts.state.sender_bump,
             &ctx.accounts.router.to_account_info(),
             &ctx.accounts.ccip_sender.to_account_info(),
             &ctx.accounts.user.to_account_info(),
@@ -344,8 +369,10 @@ pub mod notes_access {
         Ok(())
     }
 
-    /// Anyone: apply a PROCEEDS at inbox `index`: pay the note's proceeds to the recipient the sponsor named.
-    pub fn apply_proceeds(ctx: Context<ApplyProceeds>, index: u8) -> Result<()> {
+    /// Anyone: apply a PROCEEDS at index `index` of home `selector`'s inbox: pay the note's proceeds to the
+    /// recipient the sponsor named.
+    pub fn apply_proceeds(ctx: Context<ApplyProceeds>, index: u8, selector: u64) -> Result<()> {
+        let _ = selector;
         let e = take_entry(&mut ctx.accounts.inbox, index, KIND_PROCEEDS)?;
         require!(e.account == ctx.accounts.recipient.key().to_bytes(), AccessError::WrongAccount);
         let n = &mut ctx.accounts.note;
@@ -370,11 +397,12 @@ pub mod notes_access {
         Ok(())
     }
 
-    /// Claim what note `pid` has paid on your units in its asset `asset`. `home_address` zero: paid here, on
+    /// Claim what note `pid` of home `selector` has paid on your units in its asset `asset`. `home_address` zero: paid here, on
     /// Solana, converted by the hub's route (its fee comes out of the payment). Otherwise: paid to that address
     /// on the home chain, unconverted, which always works. Remaining accounts: as for `subscribe`.
     pub fn claim<'info>(
         ctx: Context<'_, '_, 'info, 'info, Claim<'info>>,
+        selector: u64,
         pid: [u8; 32],
         asset: u8,
         home_address: [u8; 20],
@@ -387,9 +415,11 @@ pub mod notes_access {
         let holder = ctx.accounts.user.key();
         let mut b = [0u8; 32];
         b[12..].copy_from_slice(&home_address);
+        let _ = selector;
         let data = encode_message(KIND_CLAIM, &id, &holder.to_bytes(), &pid, 0, asset as u64, &b);
         let message_id = send_home(
-            state,
+            &ctx.accounts.home,
+            state.sender_bump,
             &ctx.accounts.router.to_account_info(),
             &ctx.accounts.ccip_sender.to_account_info(),
             &ctx.accounts.user.to_account_info(),
@@ -403,10 +433,22 @@ pub mod notes_access {
     }
 }
 
-/// Send `data` to the home gateway. The fee passes through the sender address: `max_fee` in before the send, the
+/// The part of a home's account addresses that names the home: nothing for the first home (its accounts were made
+/// when it was the only one), the selector for every other. Seeds are hashed end to end, so an empty seed leaves
+/// an address as it was.
+pub fn home_tag(first: u64, selector: u64) -> Vec<u8> {
+    if selector == first {
+        Vec::new()
+    } else {
+        selector.to_le_bytes().to_vec()
+    }
+}
+
+/// Send `data` to the home's gateway. The fee passes through the sender address: `max_fee` in before the send, the
 /// rest back after it.
 fn send_home<'info>(
-    state: &State,
+    home: &Home,
+    sender_bump: u8,
     router: &AccountInfo<'info>,
     sender: &AccountInfo<'info>,
     payer: &AccountInfo<'info>,
@@ -418,13 +460,13 @@ fn send_home<'info>(
     invoke(&system_instruction::transfer(payer.key, sender.key, max_fee), &[payer.clone(), sender.clone()])?;
 
     let mut ix_data = CCIP_SEND_DISCRIMINATOR.to_vec();
-    ix_data.extend_from_slice(&state.home_selector.to_le_bytes());
+    ix_data.extend_from_slice(&home.selector.to_le_bytes());
     Svm2AnyMessage {
-        receiver: state.home_gateway.to_vec(),
+        receiver: home.gateway.to_vec(),
         data,
         token_amounts: vec![],
         fee_token: Pubkey::default(), // native SOL
-        extra_args: state.extra_args.clone(),
+        extra_args: home.extra_args.clone(),
     }
     .serialize(&mut ix_data)?;
     Vec::<u8>::new().serialize(&mut ix_data)?; // token indexes: no token in the message
@@ -441,7 +483,7 @@ fn send_home<'info>(
         })
         .collect();
     require!(metas.iter().any(|m| m.is_signer), AccessError::SenderMissing);
-    let seeds: &[&[u8]] = &[CCIP_SENDER_SEED, &[state.sender_bump]];
+    let seeds: &[&[u8]] = &[CCIP_SENDER_SEED, &[sender_bump]];
     invoke_signed(&Instruction { program_id: *router.key, accounts: metas, data: ix_data }, remaining, &[seeds])?;
     let message_id: [u8; 32] = match get_return_data() {
         Some((program, d)) if program == *router.key && d.len() == 32 => d.try_into().unwrap(),
@@ -584,8 +626,9 @@ pub struct State {
     pub owner: Pubkey,
     pub proposed_owner: Pubkey,
     pub router: Pubkey,
+    /// The first home: its notes, positions and inbox have no home in their addresses (`home_tag`).
     pub home_selector: u64,
-    /// The hub's HomeGatewayV3 on the home chain, left-padded.
+    /// Not read since homes have their own record (`Home`): the first home's gateway as it was last set here.
     pub home_gateway: [u8; 32],
     #[max_len(MAX_EXTRA_ARGS)]
     pub extra_args: Vec<u8>,
@@ -598,6 +641,18 @@ pub struct State {
     pub nonce: u64,
     pub sender_bump: u8,
     pub vault_bump: u8,
+}
+
+/// A home chain this program serves.
+#[account]
+#[derive(InitSpace)]
+pub struct Home {
+    pub selector: u64,
+    /// The hub's HomeGatewayV3 on the home chain, left-padded.
+    pub gateway: [u8; 32],
+    /// The extra args of a message to it.
+    #[max_len(MAX_EXTRA_ARGS)]
+    pub extra_args: Vec<u8>,
 }
 
 /// A note offered here.
@@ -628,6 +683,8 @@ pub struct Sub {
     pub status: u8,
     /// When it was sent, or when the hub was last asked to cancel it.
     pub asked_at: i64,
+    /// The note's home chain.
+    pub home: u64,
 }
 
 /// A wallet's units of a note, held for it at home by the hub.
@@ -706,6 +763,32 @@ pub struct OwnerOnly<'info> {
 }
 
 #[derive(Accounts)]
+#[instruction(selector: u64)]
+pub struct SetGateway<'info> {
+    #[account(seeds = [STATE_SEED], bump)]
+    pub state: Account<'info, State>,
+    #[account(
+        init_if_needed,
+        payer = authority,
+        space = 8 + Home::INIT_SPACE,
+        seeds = [HOME_SEED, selector.to_le_bytes().as_ref()],
+        bump
+    )]
+    pub home: Account<'info, Home>,
+    #[account(
+        init_if_needed,
+        payer = authority,
+        space = 8 + Inbox::INIT_SPACE,
+        seeds = [INBOX_SEED, home_tag(state.home_selector, selector).as_slice()],
+        bump
+    )]
+    pub inbox: Account<'info, Inbox>,
+    #[account(mut, address = state.owner @ AccessError::OnlyOwner)]
+    pub authority: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
 pub struct AcceptOwnership<'info> {
     #[account(mut, seeds = [STATE_SEED], bump)]
     pub state: Account<'info, State>,
@@ -755,19 +838,33 @@ pub struct CcipReceive<'info> {
         seeds::program = state.router,
     )]
     pub allowed_offramp: UncheckedAccount<'info>,
-    // From here: the accounts the gateway lists in its extra args (state, then the inbox, writable).
+    // From here: the accounts the gateway lists in its extra args (state, its home, then its inbox, writable).
     #[account(seeds = [STATE_SEED], bump)]
     pub state: Account<'info, State>,
-    #[account(mut, seeds = [INBOX_SEED], bump)]
+    #[account(seeds = [HOME_SEED, message.source_chain_selector.to_le_bytes().as_ref()], bump)]
+    pub home: Account<'info, Home>,
+    #[account(
+        mut,
+        seeds = [INBOX_SEED, home_tag(state.home_selector, message.source_chain_selector).as_slice()],
+        bump
+    )]
     pub inbox: Account<'info, Inbox>,
 }
 
 #[derive(Accounts)]
-#[instruction(index: u8, pid: [u8; 32])]
+#[instruction(index: u8, selector: u64, pid: [u8; 32])]
 pub struct ApplyOpen<'info> {
-    #[account(mut, seeds = [INBOX_SEED], bump)]
+    #[account(seeds = [STATE_SEED], bump)]
+    pub state: Account<'info, State>,
+    #[account(mut, seeds = [INBOX_SEED, home_tag(state.home_selector, selector).as_slice()], bump)]
     pub inbox: Account<'info, Inbox>,
-    #[account(init_if_needed, payer = payer, space = 8 + Note::INIT_SPACE, seeds = [NOTE_SEED, pid.as_ref()], bump)]
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Note::INIT_SPACE,
+        seeds = [NOTE_SEED, home_tag(state.home_selector, selector).as_slice(), pid.as_ref()],
+        bump
+    )]
     pub note: Account<'info, Note>,
     #[account(mut)]
     pub payer: Signer<'info>,
@@ -775,11 +872,13 @@ pub struct ApplyOpen<'info> {
 }
 
 #[derive(Accounts)]
-#[instruction(pid: [u8; 32])]
+#[instruction(selector: u64, pid: [u8; 32])]
 pub struct Subscribe<'info> {
     #[account(mut, seeds = [STATE_SEED], bump)]
     pub state: Box<Account<'info, State>>,
-    #[account(mut, seeds = [NOTE_SEED, pid.as_ref()], bump)]
+    #[account(seeds = [HOME_SEED, selector.to_le_bytes().as_ref()], bump)]
+    pub home: Box<Account<'info, Home>>,
+    #[account(mut, seeds = [NOTE_SEED, home_tag(state.home_selector, selector).as_slice(), pid.as_ref()], bump)]
     pub note: Box<Account<'info, Note>>,
     #[account(
         init,
@@ -821,17 +920,26 @@ pub struct Subscribe<'info> {
 pub struct ApplyConfirmed<'info> {
     #[account(seeds = [STATE_SEED], bump)]
     pub state: Box<Account<'info, State>>,
-    #[account(mut, seeds = [INBOX_SEED], bump)]
-    pub inbox: Box<Account<'info, Inbox>>,
     #[account(mut)]
     pub sub: Box<Account<'info, Sub>>,
-    #[account(mut, seeds = [NOTE_SEED, sub.pid.as_ref()], bump)]
+    #[account(mut, seeds = [INBOX_SEED, home_tag(state.home_selector, sub.home).as_slice()], bump)]
+    pub inbox: Box<Account<'info, Inbox>>,
+    #[account(
+        mut,
+        seeds = [NOTE_SEED, home_tag(state.home_selector, sub.home).as_slice(), sub.pid.as_ref()],
+        bump
+    )]
     pub note: Box<Account<'info, Note>>,
     #[account(
         init_if_needed,
         payer = payer,
         space = 8 + Position::INIT_SPACE,
-        seeds = [POSITION_SEED, sub.pid.as_ref(), sub.holder.as_ref()],
+        seeds = [
+            POSITION_SEED,
+            home_tag(state.home_selector, sub.home).as_slice(),
+            sub.pid.as_ref(),
+            sub.holder.as_ref()
+        ],
         bump
     )]
     pub position: Box<Account<'info, Position>>,
@@ -866,12 +974,17 @@ pub struct ApplyConfirmed<'info> {
 }
 
 #[derive(Accounts)]
+#[instruction(index: u8, selector: u64)]
 pub struct ApplyProceeds<'info> {
     #[account(seeds = [STATE_SEED], bump)]
     pub state: Box<Account<'info, State>>,
-    #[account(mut, seeds = [INBOX_SEED], bump)]
+    #[account(mut, seeds = [INBOX_SEED, home_tag(state.home_selector, selector).as_slice()], bump)]
     pub inbox: Box<Account<'info, Inbox>>,
-    #[account(mut, seeds = [NOTE_SEED, note.pid.as_ref()], bump)]
+    #[account(
+        mut,
+        seeds = [NOTE_SEED, home_tag(state.home_selector, selector).as_slice(), note.pid.as_ref()],
+        bump
+    )]
     pub note: Box<Account<'info, Note>>,
     /// CHECK: the recipient the message names (checked against the inbox).
     pub recipient: UncheckedAccount<'info>,
@@ -903,11 +1016,21 @@ pub struct ApplyProceeds<'info> {
 }
 
 #[derive(Accounts)]
-#[instruction(pid: [u8; 32])]
+#[instruction(selector: u64, pid: [u8; 32])]
 pub struct Claim<'info> {
     #[account(mut, seeds = [STATE_SEED], bump)]
     pub state: Account<'info, State>,
-    #[account(seeds = [POSITION_SEED, pid.as_ref(), user.key().as_ref()], bump)]
+    #[account(seeds = [HOME_SEED, selector.to_le_bytes().as_ref()], bump)]
+    pub home: Account<'info, Home>,
+    #[account(
+        seeds = [
+            POSITION_SEED,
+            home_tag(state.home_selector, selector).as_slice(),
+            pid.as_ref(),
+            user.key().as_ref()
+        ],
+        bump
+    )]
     pub position: Account<'info, Position>,
     /// CHECK: the program's sender address.
     #[account(mut, seeds = [CCIP_SENDER_SEED], bump = state.sender_bump)]
@@ -926,6 +1049,8 @@ pub struct Cancel<'info> {
     pub state: Account<'info, State>,
     #[account(mut)]
     pub sub: Account<'info, Sub>,
+    #[account(seeds = [HOME_SEED, sub.home.to_le_bytes().as_ref()], bump)]
+    pub home: Account<'info, Home>,
     /// CHECK: the program's sender address.
     #[account(mut, seeds = [CCIP_SENDER_SEED], bump = state.sender_bump)]
     pub ccip_sender: UncheckedAccount<'info>,
@@ -948,6 +1073,12 @@ pub struct HubMessageReceived {
     pub index: u8,
     pub pid: [u8; 32],
     pub message_id: [u8; 32],
+}
+
+#[event]
+pub struct GatewaySet {
+    pub selector: u64,
+    pub gateway: [u8; 32],
 }
 
 #[event]
@@ -1085,6 +1216,18 @@ mod tests {
         let want = "67f9155f948e012959f7e23ff30d118e4b84a6855d389bda58e412d9602d9d42";
         let got: String = keccak::hash(&d).to_bytes().iter().map(|x| format!("{x:02x}")).collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_first_home_keeps_its_addresses() {
+        assert!(home_tag(7, 7).is_empty());
+        assert_eq!(home_tag(7, 9), 9u64.to_le_bytes().to_vec());
+        let pid = [3u8; 32];
+        let old = Pubkey::find_program_address(&[NOTE_SEED, pid.as_ref()], &crate::ID);
+        let new = Pubkey::find_program_address(&[NOTE_SEED, home_tag(7, 7).as_slice(), pid.as_ref()], &crate::ID);
+        assert_eq!(old, new);
+        let other = Pubkey::find_program_address(&[NOTE_SEED, home_tag(7, 9).as_slice(), pid.as_ref()], &crate::ID);
+        assert_ne!(old, other);
     }
 
     #[test]

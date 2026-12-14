@@ -39,6 +39,13 @@ fn gateway() -> [u8; 32] {
     g
 }
 
+/// The gateway of the second home chain.
+fn other_gateway() -> [u8; 32] {
+    let mut g = [0u8; 32];
+    g[12..].copy_from_slice(&[0x7A; 20]);
+    g
+}
+
 fn pid() -> [u8; 32] {
     let mut p = [0u8; 32];
     p[31] = 42;
@@ -68,6 +75,8 @@ struct Env {
     sender: Pubkey,
     outbox: Pubkey,
     delivered: u8,
+    /// The home chain the helpers below act for.
+    home: u64,
 }
 
 impl Env {
@@ -134,8 +143,36 @@ impl Env {
         );
     }
 
+    /// The home's part of an address: nothing for the first home.
+    fn tag(&self) -> Vec<u8> {
+        notes_access::home_tag(HOME, self.home)
+    }
+
+    fn home_record(&self) -> Pubkey {
+        pda(&[notes_access::HOME_SEED, &self.home.to_le_bytes()], &notes_access::ID)
+    }
+
+    fn inbox_of(&self) -> Pubkey {
+        pda(&[notes_access::INBOX_SEED, &self.tag()], &notes_access::ID)
+    }
+
     fn note(&self) -> Pubkey {
-        pda(&[notes_access::NOTE_SEED, &pid()], &notes_access::ID)
+        pda(&[notes_access::NOTE_SEED, &self.tag(), &pid()], &notes_access::ID)
+    }
+
+    fn set_gateway_ix(&self, authority: &Pubkey, gateway: [u8; 32]) -> Instruction {
+        Instruction {
+            program_id: notes_access::ID,
+            accounts: notes_access::accounts::SetGateway {
+                state: self.state,
+                home: self.home_record(),
+                inbox: self.inbox_of(),
+                authority: *authority,
+                system_program: system_program::ID,
+            }
+            .to_account_metas(None),
+            data: notes_access::instruction::SetGateway { selector: self.home, gateway, extra_args: vec![1, 2, 3] }.data(),
+        }
     }
 
     fn sub(&self, nonce: u64) -> Pubkey {
@@ -143,7 +180,7 @@ impl Env {
     }
 
     fn position(&self, holder: &Pubkey) -> Pubkey {
-        pda(&[notes_access::POSITION_SEED, &pid(), holder.as_ref()], &notes_access::ID)
+        pda(&[notes_access::POSITION_SEED, &self.tag(), &pid(), holder.as_ref()], &notes_access::ID)
     }
 
     fn attestation(&self, wallet: &Pubkey) -> Pubkey {
@@ -163,6 +200,7 @@ impl Env {
         let state: State = self.account(&self.state);
         let mut accounts = notes_access::accounts::Subscribe {
             state: self.state,
+            home: self.home_record(),
             note: self.note(),
             sub: self.sub(state.nonce + 1),
             attestation: attested.then(|| self.attestation(user)),
@@ -181,13 +219,14 @@ impl Env {
         Instruction {
             program_id: notes_access::ID,
             accounts,
-            data: notes_access::instruction::Subscribe { pid: pid(), units, max_fee }.data(),
+            data: notes_access::instruction::Subscribe { selector: self.home, pid: pid(), units, max_fee }.data(),
         }
     }
 
     fn claim_ix(&self, user: &Pubkey, asset: u8, home: [u8; 20]) -> Instruction {
         let mut accounts = notes_access::accounts::Claim {
             state: self.state,
+            home: self.home_record(),
             position: self.position(user),
             ccip_sender: self.sender,
             user: *user,
@@ -199,7 +238,14 @@ impl Env {
         Instruction {
             program_id: notes_access::ID,
             accounts,
-            data: notes_access::instruction::Claim { pid: pid(), asset, home_address: home, max_fee: MAX_FEE }.data(),
+            data: notes_access::instruction::Claim {
+                selector: self.home,
+                pid: pid(),
+                asset,
+                home_address: home,
+                max_fee: MAX_FEE,
+            }
+            .data(),
         }
     }
 
@@ -207,6 +253,7 @@ impl Env {
         let mut accounts = notes_access::accounts::Cancel {
             state: self.state,
             sub: *sub,
+            home: self.home_record(),
             ccip_sender: self.sender,
             user: *payer,
             router: mock_ccip::ID,
@@ -235,7 +282,14 @@ impl Env {
         }
         .to_account_metas(None);
         accounts.push(AccountMeta::new_readonly(self.state, false));
-        accounts.push(AccountMeta::new(self.inbox, false));
+        accounts.push(AccountMeta::new_readonly(
+            pda(&[notes_access::HOME_SEED, &source.to_le_bytes()], &notes_access::ID),
+            false,
+        ));
+        accounts.push(AccountMeta::new(
+            pda(&[notes_access::INBOX_SEED, &notes_access::home_tag(HOME, source)], &notes_access::ID),
+            false,
+        ));
         Instruction {
             program_id: mock_ccip::ID,
             accounts,
@@ -247,15 +301,16 @@ impl Env {
                     data,
                     token_amounts: vec![],
                 },
-                writable_bitmap: 2,
+                writable_bitmap: 4,
             }
             .data(),
         }
     }
 
-    /// The hub's message arrives from the home gateway.
+    /// The hub's message arrives from the home's gateway.
     fn deliver(&mut self, data: Vec<u8>) {
-        let ix = self.execute_ix(HOME, gateway().to_vec(), data);
+        let from = if self.home == HOME { gateway() } else { other_gateway() };
+        let ix = self.execute_ix(self.home, from.to_vec(), data);
         let u = self.user.insecure_clone();
         self.ok(&[ix], &[&u]);
     }
@@ -264,13 +319,14 @@ impl Env {
         Instruction {
             program_id: notes_access::ID,
             accounts: notes_access::accounts::ApplyOpen {
-                inbox: self.inbox,
+                state: self.state,
+                inbox: self.inbox_of(),
                 note: self.note(),
                 payer: *payer,
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
-            data: notes_access::instruction::ApplyOpen { index, pid: pid() }.data(),
+            data: notes_access::instruction::ApplyOpen { index, selector: self.home, pid: pid() }.data(),
         }
     }
 
@@ -279,8 +335,8 @@ impl Env {
             program_id: notes_access::ID,
             accounts: notes_access::accounts::ApplyConfirmed {
                 state: self.state,
-                inbox: self.inbox,
                 sub: *sub,
+                inbox: self.inbox_of(),
                 note: self.note(),
                 position: self.position(holder),
                 holder: *holder,
@@ -303,7 +359,7 @@ impl Env {
             program_id: notes_access::ID,
             accounts: notes_access::accounts::ApplyProceeds {
                 state: self.state,
-                inbox: self.inbox,
+                inbox: self.inbox_of(),
                 note: self.note(),
                 recipient: *recipient,
                 recipient_token: get_associated_token_address_with_program_id(recipient, &self.mint, &self.token_program),
@@ -316,7 +372,7 @@ impl Env {
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
-            data: notes_access::instruction::ApplyProceeds { index }.data(),
+            data: notes_access::instruction::ApplyProceeds { index, selector: self.home }.data(),
         }
     }
 
@@ -388,6 +444,7 @@ fn setup() -> Env {
         token_program,
         mint: mint.pubkey(),
         delivered: 0,
+        home: HOME,
     };
     env.set_time(NOW);
     let o = env.owner.insecure_clone();
@@ -445,7 +502,10 @@ fn setup() -> Env {
             data: mock_ccip::instruction::AllowOfframp { _source_chain_selector: source }.data(),
         });
     }
+    // The first home's record: its inbox and its notes keep the addresses of a program with one home.
+    ixs.push(env.set_gateway_ix(&o.pubkey(), gateway()));
     env.ok(&ixs, &[&o]);
+    assert_eq!(env.inbox_of(), env.inbox);
     let u = env.user.pubkey();
     env.fund(&u, 100_000 * USDC);
     env
@@ -668,7 +728,7 @@ fn only_hub_messages_from_the_home_gateway() {
 
     // Another chain's off-ramp, another sender, a kind a spoke does not receive, a malformed message.
     let ix = env.execute_ix(OTHER, gateway().to_vec(), msg.clone());
-    env.fails(&[ix], &[&u], "UnknownSender");
+    assert!(env.send(&[ix], &[&u]).is_err(), "a chain that is not a home");
     let ix = env.execute_ix(HOME, vec![0x11; 20], msg.clone());
     env.fails(&[ix], &[&u], "UnknownSender");
     let sub = notes_access::encode_message(KIND_SUBSCRIBED, &[1; 32], &[2; 32], &pid(), 1, 0, &[0; 32]);
@@ -687,6 +747,7 @@ fn only_hub_messages_from_the_home_gateway() {
                 false,
             ),
             AccountMeta::new_readonly(env.state, false),
+            AccountMeta::new_readonly(env.home_record(), false),
             AccountMeta::new(env.inbox, false),
         ],
         data: notes_access::instruction::CcipReceive {
@@ -715,13 +776,14 @@ fn only_hub_messages_from_the_home_gateway() {
     let wrong = Instruction {
         program_id: notes_access::ID,
         accounts: notes_access::accounts::ApplyOpen {
+            state: env.state,
             inbox: env.inbox,
             note: pda(&[notes_access::NOTE_SEED, &other], &notes_access::ID),
             payer: u.pubkey(),
             system_program: system_program::ID,
         }
         .to_account_metas(None),
-        data: notes_access::instruction::ApplyOpen { index: 0, pid: other }.data(),
+        data: notes_access::instruction::ApplyOpen { index: 0, selector: HOME, pid: other }.data(),
     };
     env.fails(&[wrong], &[&u], "WrongAccount");
     let ix = env.apply_open_ix(0, &u.pubkey());
@@ -791,4 +853,78 @@ fn an_unanswered_subscription_can_ask_the_hub_to_cancel() {
     env.set_time(NOW + 3 * notes_access::CANCEL_AFTER);
     let ix = env.cancel_ix(&env.sub(1), &u.pubkey());
     env.fails(&[ix], &[&u], "NotPending");
+}
+
+/// A second home chain: the same note number there is another note, with its own inbox, book and positions, and
+/// each home's gateway reaches only its own inbox.
+#[test]
+fn a_second_home_chain_has_its_own_notes() {
+    let mut env = opened();
+    let o = env.owner.insecure_clone();
+    let u = env.user.insecure_clone();
+    // Only the owner adds a home.
+    env.home = OTHER;
+    let ix = env.set_gateway_ix(&u.pubkey(), other_gateway());
+    env.fails(&[ix], &[&u], "OnlyOwner");
+    let ix = env.set_gateway_ix(&o.pubkey(), other_gateway());
+    env.ok(&[ix], &[&o]);
+    assert_ne!(env.inbox_of(), env.inbox);
+
+    // The first home's gateway cannot speak for the second, nor the second's for the first.
+    let msg = open(2 * PRICE, 10, NOW + 3600, 1);
+    let ix = env.execute_ix(OTHER, gateway().to_vec(), msg.clone());
+    env.fails(&[ix], &[&u], "UnknownSender");
+    let ix = env.execute_ix(HOME, other_gateway().to_vec(), msg.clone());
+    env.fails(&[ix], &[&u], "UnknownSender");
+
+    // The same note number, offered by the second home at another price.
+    env.deliver(msg);
+    let ix = env.apply_open_ix(0, &u.pubkey());
+    env.ok(&[ix], &[&u]);
+    let second: Note = env.account(&env.note());
+    env.home = HOME;
+    let first: Note = env.account(&env.note());
+    assert_eq!((first.price, first.cap, second.price, second.cap), (PRICE, 100, 2 * PRICE, 10));
+
+    // A subscription to the second home's note goes to its gateway and is answered through its inbox.
+    env.home = OTHER;
+    let before = env.tokens_of(&u.pubkey());
+    let ix = env.subscribe_ix(&u.pubkey(), 3, MAX_FEE, false, true);
+    env.ok(&[ix], &[&u]);
+    assert_eq!(before - env.tokens_of(&u.pubkey()), 6 * PRICE);
+    let sub_key = env.sub(1);
+    let sub: Sub = env.account(&sub_key);
+    assert_eq!((sub.home, sub.units), (OTHER, 3));
+    let out: mock_ccip::Outbox = env.account(&env.outbox);
+    assert_eq!((out.dest_chain_selector, out.receiver.clone()), (OTHER, other_gateway().to_vec()));
+
+    // The first home's gateway cannot answer it: its message lands in the first home's inbox, which this
+    // subscription does not read.
+    env.home = HOME;
+    env.deliver(confirmed(&sub.id, &u.pubkey(), 3));
+    env.home = OTHER;
+    let ix = env.apply_confirmed_ix(0, &sub_key, &u.pubkey(), &u.pubkey());
+    env.fails(&[ix], &[&u], "NotInInbox");
+    env.deliver(confirmed(&sub.id, &u.pubkey(), 3));
+    let ix = env.apply_confirmed_ix(1, &sub_key, &u.pubkey(), &u.pubkey());
+    env.ok(&[ix], &[&u]);
+    let p: Position = env.account(&env.position(&u.pubkey()));
+    assert_eq!(p.units, 3);
+    let n: Note = env.account(&env.note());
+    assert_eq!((n.sold, n.proceeds), (3, 6 * PRICE));
+    // Nothing moved in the first home's note.
+    env.home = HOME;
+    let n: Note = env.account(&env.note());
+    assert_eq!((n.sold, n.pending), (0, 0));
+
+    // A claim on the second home's note goes to the second home.
+    env.home = OTHER;
+    let ix = env.claim_ix(&u.pubkey(), 1, [0; 20]);
+    env.ok(&[ix], &[&u]);
+    let out: mock_ccip::Outbox = env.account(&env.outbox);
+    assert_eq!(out.dest_chain_selector, OTHER);
+    // And none on the first home's, where the wallet holds nothing.
+    env.home = HOME;
+    let ix = env.claim_ix(&u.pubkey(), 1, [0; 20]);
+    assert!(env.send(&[ix], &[&u]).is_err());
 }

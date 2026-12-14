@@ -14,6 +14,7 @@ import {
   accessOwed,
   accessReleasable,
   accessUnitsLeft,
+  CHAIN_CASH,
   NOTE_HUB_ABI,
   solanaToBytes32,
   XC_CHAINS,
@@ -21,6 +22,7 @@ import {
   type AccessNote,
   type AccessPosition,
   type AccessSub,
+  type NoteChain,
   type ServedSolanaAccess,
 } from '@sn/core';
 import { useAddress, useChains, useSigner } from '../../lib/chains';
@@ -59,7 +61,7 @@ export function useSolanaAccess(homeKey?: string): { cfg: ServedSolanaAccess; ho
   return useMemo(() => {
     for (const c of config.chains) {
       if (homeKey && c.key !== homeKey) continue;
-      const cfg = (c.solana ?? []).find((s) => s.access)?.access;
+      const cfg = c.solanaAccess?.[0] ?? (c.solana ?? []).find((s) => s.access)?.access;
       if (cfg) return { cfg, homeKey: c.key };
     }
     return null;
@@ -85,6 +87,10 @@ const when = (sec: number) =>
   new Date(sec * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const cashText = (cfg: ServedSolanaAccess, base: bigint) =>
   `${fmtMoney(Number(formatUnits(base, cfg.cashDecimals)))} ${cfg.cashSymbol}`;
+/** The note's own dollar on its chain: what the hub owes, lends and is lent in (not always Solana's USDC). */
+const homeCash = (homeKey: string) => CHAIN_CASH[homeKey as NoteChain] ?? { token: 'USDC', decimals: 6 };
+const homeText = (homeKey: string, base: bigint) =>
+  `${fmtMoney(Number(formatUnits(base, homeCash(homeKey).decimals)))} ${homeCash(homeKey).token}`;
 
 /** Reads that repeat every 30 seconds and after each action (`tick`). */
 function usePolled<T>(read: () => Promise<T>, deps: unknown[]): T | undefined {
@@ -136,9 +142,15 @@ function useOwed(homeKey: string, cfg: ServedSolanaAccess, pid: bigint, wallet: 
       }),
     ]);
     const units = await home.client.readContract({ address: hub, abi: hubAbi, functionName: 'unitsOf', args: [key] });
-    // The engine's ledger has 10 decimals; the home cash has cfg.cashDecimals (USDC: 6).
+    // The engine's ledger has 10 decimals; the home cash has its own (USDC and USDG: 6).
     return {
-      owed: accessOwed({ owed, ledger, decimals: cfg.cashDecimals, units: BigInt(units), hubUnits: BigInt(note[8]) }),
+      owed: accessOwed({
+        owed,
+        ledger,
+        decimals: homeCash(homeKey).decimals,
+        units: BigInt(units),
+        hubUnits: BigInt(note[8]),
+      }),
       units: BigInt(units),
     };
   }, [home, cfg, pid, wallet, tick]);
@@ -326,7 +338,9 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
   const subs = (mine?.subs ?? []).filter((s) => s.pid === pid);
   const answerOf = (s: AccessSub) => inbox?.find((e) => e.kind === 'confirmed' && e.id === s.id && !e.done);
   const routeFee = BigInt(cfg.routeFee);
-  const net = owed ? accessClaimNet(owed.owed, routeFee) : null;
+  // No route from this note's chain to Solana: claims are paid on the note's chain only.
+  const hasRoute = /^0x[0-9a-fA-F]{40}$/.test(cfg.route) && !ZERO.test(cfg.route);
+  const net = owed && hasRoute ? accessClaimNet(owed.owed, routeFee) : null;
 
   const act = async (busy: string, f: () => Promise<{ text: string; link?: string }>) => {
     setState({ busy, text: '' });
@@ -484,26 +498,35 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
             </div>
             <div>
               <span className="label">Claimable</span>
-              <span className="v">{owed ? cashText(cfg, owed.owed) : '…'}</span>
+              <span className="v">{owed ? homeText(homeKey, owed.owed) : '…'}</span>
             </div>
           </div>
           {owed && owed.owed > 0n && (
             <>
-              <button
-                className="btn primary"
-                onClick={() => claim()}
-                disabled={!!state.busy || net === null}
-                data-solana-claim
-              >
-                {net === null
-                  ? `Too small to send to Solana (the transfer fee is ${cashText(cfg, routeFee)})`
-                  : `Claim ${cashText(cfg, net)} on Solana`}
-              </button>
-              <p className="xs muted m-0">
-                Paid in {cfg.cashSymbol} to this Solana wallet, less a flat {cashText(cfg, routeFee)} transfer fee.
-                Payments add up: you can wait and claim several at once. Or claim the full amount to an address on{' '}
-                {homeName}, with no fee:
-              </p>
+              {hasRoute ? (
+                <>
+                  <button
+                    className="btn primary"
+                    onClick={() => claim()}
+                    disabled={!!state.busy || net === null}
+                    data-solana-claim
+                  >
+                    {net === null
+                      ? `Too small to send to Solana (the transfer fee is ${cashText(cfg, routeFee)})`
+                      : `Claim ${cashText(cfg, net)} on Solana`}
+                  </button>
+                  <p className="xs muted m-0">
+                    Paid in {cfg.cashSymbol} to this Solana wallet, less a flat {cashText(cfg, routeFee)} transfer fee.
+                    Payments add up: you can wait and claim several at once. Or claim the full amount to an address on{' '}
+                    {homeName}, with no fee:
+                  </p>
+                </>
+              ) : (
+                <p className="xs muted m-0">
+                  Payments of this note are made on {homeName}, in its own dollar: there is no transfer to Solana from
+                  there yet. Name an address on {homeName} to be paid at:
+                </p>
+              )}
               <div className="row gap-8 flex-wrap">
                 <input
                   aria-label={`An address on ${homeName}`}
@@ -516,7 +539,7 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
                   onClick={() => claim(homeAddr)}
                   disabled={!!state.busy || !/^0x[0-9a-fA-F]{40}$/.test(homeAddr)}
                 >
-                  Claim {cashText(cfg, owed.owed)} there
+                  Claim {homeText(homeKey, owed.owed)} there
                 </button>
               </div>
             </>
@@ -615,7 +638,13 @@ export function OpenToSolana({
   // The spoke's book closes ahead of the note's own by the time a message takes to arrive.
   const closesAt = Math.max(0, bookCloses - 45 * 60);
   const tooLate = closesAt <= Date.now() / 1000;
-  const unitPrice = sponsored ? view.unitPrice : 10n ** BigInt(cfg.cashDecimals);
+  const homeDecimals = homeCash(homeKey).decimals;
+  const unitPrice = sponsored ? view.unitPrice : 10n ** BigInt(homeDecimals);
+  // The same price in Solana's dollar, which may have other decimals than the note's.
+  const solanaPrice =
+    homeDecimals >= cfg.cashDecimals
+      ? unitPrice / 10n ** BigInt(homeDecimals - cfg.cashDecimals)
+      : unitPrice * 10n ** BigInt(cfg.cashDecimals - homeDecimals);
 
   const act = async (busy: string, f: () => Promise<string>) => {
     setState({ busy, text: '' });
@@ -667,14 +696,14 @@ export function OpenToSolana({
         throw new Error(`Solana has sold ${view.sold} units already: the cap cannot be lower.`);
       await write({
         functionName: 'openSpoke',
-        args: [pid, BigInt(cfg.selector), unitPrice, BigInt(cap), BigInt(closesAt)],
+        args: [pid, BigInt(cfg.selector), solanaPrice, BigInt(cap), BigInt(closesAt)],
         value: await messageFee(),
       });
       return `Sent. Solana shows the note in about 30 minutes: ${cap} units, open until ${when(closesAt)}.`;
     });
   const lend = () =>
     act('float', async () => {
-      const amount = parseUnits(float || '0', cfg.cashDecimals);
+      const amount = parseUnits(float || '0', homeDecimals);
       if (amount <= 0n) throw new Error('Enter an amount to lend.');
       const token = cashToken as `0x${string}`;
       const allowance = await home.client.readContract({
@@ -686,12 +715,12 @@ export function OpenToSolana({
       if (allowance < amount)
         await write({ address: token, abi: erc20Abi, functionName: 'approve', args: [hub, amount] });
       await write({ functionName: 'fundFloat', args: [pid, amount] });
-      return `Lent ${cashText(cfg, amount)} to the hub.`;
+      return `Lent ${homeText(homeKey, amount)} to the hub.`;
     });
   const takeBack = () =>
     act('unfloat', async () => {
       await write({ functionName: 'withdrawFloat', args: [pid, view.float] });
-      return `Took ${cashText(cfg, view.float)} of float back.`;
+      return `Took ${homeText(homeKey, view.float)} of float back.`;
     });
   const claimProceeds = () =>
     act('proceeds', async () => {
@@ -738,7 +767,7 @@ export function OpenToSolana({
             </div>
             <div>
               <dt>Float at the hub</dt>
-              <dd>{cashText(cfg, view.float)}</dd>
+              <dd>{homeText(homeKey, view.float)}</dd>
             </div>
             <div>
               <dt>Raised on Solana, to claim</dt>
@@ -765,7 +794,7 @@ export function OpenToSolana({
           )}
           <div className="row gap-8 flex-wrap">
             <label className="field" htmlFor="sol-float">
-              <span className="lbl">Lend the hub ({cfg.cashSymbol})</span>
+              <span className="lbl">Lend the hub ({homeCash(homeKey).token})</span>
               <input id="sol-float" inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} />
             </label>
             <button className="btn" onClick={lend} disabled={!!state.busy} data-fund-float>
@@ -778,10 +807,10 @@ export function OpenToSolana({
             )}
           </div>
           <p className="xs muted m-0">
-            The float is your own {cfg.cashSymbol}, used to subscribe for Solana investors. Each subscription pays you
-            at once inside the note, so the float needed is the largest burst of orders, not the raise; the issuer bot
-            lends it again for you. A subscription with no float waits, and is refunded on Solana when its book closes
-            there.
+            The float is your own {homeCash(homeKey).token}, used to subscribe for Solana investors. Each subscription
+            pays you at once inside the note, so the float needed is the largest burst of orders, not the raise; the
+            issuer bot lends it again for you. A subscription with no float waits, and is refunded on Solana when its
+            book closes there.
           </p>
           {view.proceeds > 0n && (
             <>
@@ -804,16 +833,34 @@ export function OpenToSolana({
 }
 
 /** The portfolio: what the connected Solana wallet holds through the hub, per note, with a link to claim. */
-export function SolanaHoldings({ noteLink }: { noteLink: (homeKey: string, pid: bigint) => string }) {
-  const found = useSolanaAccess();
-  const sol = useSolanaWallet();
-  const cfg = found?.cfg;
-  const mine = usePolled(
-    () => (cfg && sol.address ? accessHoldings(cfg, sol.address) : Promise.resolve(undefined)),
-    [cfg, sol.address],
+/** Every home chain whose notes a Solana wallet can buy, with what that needs. */
+function useSolanaAccessAll(): { cfg: ServedSolanaAccess; homeKey: string; name: string }[] {
+  const { config } = useChains();
+  return useMemo(
+    () =>
+      config.chains.flatMap((c) => {
+        const cfg = c.solanaAccess?.[0] ?? (c.solana ?? []).find((s) => s.access)?.access;
+        return cfg ? [{ cfg, homeKey: c.key, name: c.name }] : [];
+      }),
+    [config],
   );
-  if (!cfg || !found) return null;
-  const pending = (mine?.subs ?? []).filter((s) => s.status === 'pending');
+}
+
+export function SolanaHoldings({ noteLink }: { noteLink: (homeKey: string, pid: bigint) => string }) {
+  const homes = useSolanaAccessAll();
+  const sol = useSolanaWallet();
+  const cfg = homes[0]?.cfg;
+  // One program on Solana holds the positions of every home chain; each is read with its own home's addresses.
+  const mine = usePolled(
+    () =>
+      sol.address
+        ? Promise.all(homes.map(async (h) => ({ ...h, ...(await accessHoldings(h.cfg, sol.address!)) })))
+        : Promise.resolve(undefined),
+    [homes, sol.address],
+  );
+  if (!cfg) return null;
+  const positions = (mine ?? []).flatMap((h) => h.positions.map((p) => ({ ...h, p })));
+  const pending = (mine ?? []).flatMap((h) => h.subs.filter((s) => s.status === 'pending').map((s) => ({ ...h, s })));
   return (
     <div className="stack" data-solana-holdings>
       <p className="xs muted m-0">
@@ -821,26 +868,26 @@ export function SolanaHoldings({ noteLink }: { noteLink: (homeKey: string, pid: 
         open a note to claim what it has paid.
       </p>
       <SolanaWalletRow chain={cfg.chain} />
-      {sol.address && mine && mine.positions.length === 0 && pending.length === 0 && (
+      {sol.address && mine && positions.length === 0 && pending.length === 0 && (
         <p className="xs muted m-0">This Solana wallet holds no notes yet.</p>
       )}
-      {(mine?.positions ?? []).map((p: AccessPosition) => (
-        <div key={p.pid.toString()} className="spread small" data-solana-holding={p.pid.toString()}>
+      {positions.map(({ p, homeKey, name }) => (
+        <div key={`${homeKey}:${p.pid}`} className="spread small" data-solana-holding={`${homeKey}:${p.pid}`}>
           <span>
-            <span className="num">{p.units.toString()}</span> units of note {p.pid.toString()}
+            <span className="num">{p.units.toString()}</span> units of note {p.pid.toString()} on {name}
           </span>
-          <Link className="btn sm" to={noteLink(found.homeKey, p.pid)}>
+          <Link className="btn sm" to={noteLink(homeKey, p.pid)}>
             Open and claim
           </Link>
         </div>
       ))}
-      {pending.map((s) => (
+      {pending.map(({ s, homeKey, name, cfg: c }) => (
         <div key={s.id} className="spread small">
           <span>
-            <Clock className="i ic-11" /> {s.units.toString()} units of note {s.pid.toString()} for{' '}
-            {cashText(cfg, s.cash)}: waiting for confirmation
+            <Clock className="i ic-11" /> {s.units.toString()} units of note {s.pid.toString()} on {name} for{' '}
+            {cashText(c, s.cash)}: waiting for confirmation
           </span>
-          <Link className="btn sm" to={noteLink(found.homeKey, s.pid)}>
+          <Link className="btn sm" to={noteLink(homeKey, s.pid)}>
             Open
           </Link>
         </div>

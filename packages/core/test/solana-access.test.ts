@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  ACCESS_SUB_SIZE_V1,
+  accessHomeTag,
+  accessSubIsOf,
+  servedSolanaAccessFor,
   accessClaimNet,
   accessOwed,
   accessReleasable,
@@ -100,6 +104,65 @@ describe('the access part of the Solana record', () => {
       routeFee: '100000',
     });
     expect(servedSolanaEntries([d], 'robinhood-testnet')).toEqual([]);
+  });
+});
+
+describe('one program for several home chains', () => {
+  it('serves each home chain its own hub and inbox; only the first has a route to Solana', () => {
+    const d = devnet();
+    const base = servedSolanaAccessFor([d], 'base-sepolia');
+    const bnb = servedSolanaAccessFor([d], 'bnb-testnet');
+    const rh = servedSolanaAccessFor([d], 'robinhood-testnet');
+    expect([base.length, bnb.length, rh.length]).toEqual([1, 1, 1]);
+    expect(base[0].hub).toBe(access(d).home.hub);
+    expect(base[0].route).toBe(access(d).home.route);
+    expect(bnb[0].hub).toBe(access(d).homes!['bnb-testnet'].hub);
+    expect(bnb[0].inbox).toBe(access(d).homes!['bnb-testnet'].inbox);
+    expect(bnb[0].route).toBe('');
+    expect(new Set([base[0].inbox, bnb[0].inbox, rh[0].inbox]).size).toBe(3);
+    expect(new Set([base[0].hub, bnb[0].hub, rh[0].hub]).size).toBe(3);
+    // The program, its money and its state are shared.
+    expect([bnb[0].program, bnb[0].vault, bnb[0].state]).toEqual([base[0].program, base[0].vault, base[0].state]);
+    expect(bnb[0].firstHomeSelector).toBe(base[0].homeSelector);
+  });
+
+  it('the first home keeps its addresses: its tag is empty, another home is tagged by its selector', () => {
+    const d = devnet();
+    const [base] = servedSolanaAccessFor([d], 'base-sepolia');
+    const [bnb] = servedSolanaAccessFor([d], 'bnb-testnet');
+    expect(accessHomeTag(base)).toHaveLength(0);
+    expect(Array.from(accessHomeTag(bnb))).toEqual(Array.from(u64(BigInt(bnb.homeSelector))));
+  });
+
+  it('a subscription belongs to one home; one from before several homes belongs to the first', () => {
+    const d = devnet();
+    const [base] = servedSolanaAccessFor([d], 'base-sepolia');
+    const [bnb] = servedSolanaAccessFor([d], 'bnb-testnet');
+    const head = cat(
+      disc,
+      new Uint8Array(32).fill(1),
+      accessPidBytes(7),
+      wallet,
+      u64(2n),
+      u64(2_000_000n),
+      Uint8Array.of(1),
+    );
+    const old = decodeAccessSub(head)!;
+    const now = decodeAccessSub(cat(head, u64(1_800_000_000n), u64(BigInt(bnb.homeSelector))))!;
+    expect(head).toHaveLength(ACCESS_SUB_SIZE_V1);
+    expect([old.home, old.askedAt]).toEqual([0n, 0]);
+    expect([accessSubIsOf(old, base), accessSubIsOf(old, bnb)]).toEqual([true, false]);
+    expect([now.home.toString(), now.askedAt]).toEqual([bnb.homeSelector, 1_800_000_000]);
+    expect([accessSubIsOf(now, base), accessSubIsOf(now, bnb)]).toEqual([false, true]);
+  });
+
+  it('refuses a home that is not a note chain or has no inbox', () => {
+    const d = devnet();
+    access(d).homes!['somewhere'] = { ...access(d).homes!['bnb-testnet'] };
+    access(d).homes!['bnb-testnet'] = { ...access(d).homes!['bnb-testnet'], inbox: 'x' };
+    const e = checkSolanaAccess(d).join('; ');
+    expect(e).toContain('somewhere is not a note chain');
+    expect(e).toContain('bnb-testnet inbox is not a Solana address');
   });
 });
 

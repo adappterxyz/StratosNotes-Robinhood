@@ -97,21 +97,77 @@
     "cashMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     "cashMintBytes32": "0x3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
     "home": {
-      "gateway": "0xc74EA0510B94a1c32660FbBd4ac74073F432599E",
-      "hub": "0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2",
+      "gateway": "0x320249090C6E9C36faEfd46b5Dd7AA8781CDcEf3",
+      "hub": "0x3b51a9da2aC8ffBF150ae83097dFB71b0794dd07",
       "route": "0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB",
       "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
       "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
-      "block": 68950662,
-      "routeFee": "100000",
+      "block": 71727572,
+      "homeRecord": "DjZ9Gafr8F6ofE1DYNNVJsrTVrNMSHNk4MhnMRcjuzwP",
+      "inbox": "CyyRybxqAmpvYhnVkZZgDrdE9ChwLkfS4YjS7TMWsQZG",
       "computeUnits": 200000,
       "receiverAccounts": [
         "0x86082d2541801cb18713b3ba6b3af5917efa2274fb2563932345f8ebbf117cc1",
+        "0xbd32fb16484e6cc9ebddae56b5c84f06e6964f6476312388441f162d58dd5ff6",
         "0xb208e347075ef67e5c05bd72576eab32cd5f99dfa8adc6256dde8f4f5d3a5f2b"
       ],
-      "writableBitmap": 2,
-      "hubNativeWei": "4000000000000000",
+      "writableBitmap": 4,
+      "routeFee": "100000",
       "routeNativeWei": "4000000000000000"
+    },
+    "homes": {
+      "robinhood-testnet": {
+        "gateway": "0x872711F916B5E2610d85078f648a025F43c76b98",
+        "hub": "0x2b1507987796AC59283700882753f8fd3d6ce726",
+        "cash": "0x7E955252E15c84f5768B83c41a71F9eba181802F",
+        "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+        "block": 165147685,
+        "homeRecord": "Gzx2ZPyiwBiLBov7FFeXP4iWkXeTWCfcnopgN7s7yvxv",
+        "inbox": "68ZpqAgACaP5hbjNnBvKU5yD7S3Z1W7tjmGdonSuJ8mk",
+        "computeUnits": 200000,
+        "receiverAccounts": [
+          "0x86082d2541801cb18713b3ba6b3af5917efa2274fb2563932345f8ebbf117cc1",
+          "0xedb7a10c5942036d97a66c61754425ac4096263695bf41bec794f8c82a79847f",
+          "0x4c3a9d81b1bb0184d37de4ee2eb20333fe1083c25cb69e03bc913824854b7ce7"
+        ],
+        "writableBitmap": 4
+      },
+      "bnb-testnet": {
+        "gateway": "0x82Ec64Bb2D1bcC22298c4086A492Ea6C8dE183b3",
+        "hub": "0xfb06B1f5c44D204A820E36DFe953167C422B7A3F",
+        "cash": "0x76125A9d2321505b841771ad3f1a1A30Ae58FbCF",
+        "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+        "block": 148462760,
+        "homeRecord": "62PpbELaL4q47jQaxegvu9BAXyGZz4SxWAUSut8BatpS",
+        "inbox": "7HBPScQhHe32fuDJaVcmY2hyyT3CampEoCEDq9TEPMmp",
+        "computeUnits": 200000,
+        "receiverAccounts": [
+          "0x86082d2541801cb18713b3ba6b3af5917efa2274fb2563932345f8ebbf117cc1",
+          "0x4aa5d1955bf45f7ad30b7f7fbdd32c32b435c73a978e797ba51a3b925be995d3",
+          "0x5d4b28b6864ac62387acb4dd65778e2345c408d2b8c7bcd9c0124f8641efa077"
+        ],
+        "writableBitmap": 4
+      }
+    },
+    "previous": {
+      "home": {
+        "gateway": "0xc74EA0510B94a1c32660FbBd4ac74073F432599E",
+        "hub": "0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2",
+        "route": "0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB",
+        "cash": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "owner": "0x298afB9424188C7eA7c01556D8CAE6ff4768de0a",
+        "block": 68950662,
+        "routeFee": "100000",
+        "computeUnits": 200000,
+        "receiverAccounts": [
+          "0x86082d2541801cb18713b3ba6b3af5917efa2274fb2563932345f8ebbf117cc1",
+          "0xb208e347075ef67e5c05bd72576eab32cd5f99dfa8adc6256dde8f4f5d3a5f2b"
+        ],
+        "writableBitmap": 2,
+        "hubNativeWei": "4000000000000000",
+        "routeNativeWei": "4000000000000000"
+      },
+      "note": "The hub before cancels; the program now serves the hub below."
     }
   }
 }
