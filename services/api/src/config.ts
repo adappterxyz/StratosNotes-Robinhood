@@ -47,6 +47,31 @@ const CrossChainCfg = z.object({
 });
 
 const sol = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+/** Investing from Solana in a chain's notes (core servedSolanaAccess): the program there and the chain's hub. */
+const SolanaAccessCfg = z.object({
+  chain: z.string(),
+  rpc: z.string().url(),
+  selector: z.string().regex(/^\d+$/),
+  router: sol,
+  program: sol,
+  state: sol,
+  inbox: sol,
+  vault: sol,
+  sender: sol,
+  cashMint: sol,
+  cashDecimals: z.number().int(),
+  cashSymbol: z.string(),
+  homeSelector: z.string().regex(/^\d+$/),
+  /** The program's first home: its accounts have no home in their addresses. */
+  firstHomeSelector: z.string().regex(/^\d+$/),
+  gateway: addr,
+  hub: addr,
+  /** Empty: no route to Solana, claims are paid on the home chain. */
+  route: z.union([addr, z.literal('')]),
+  cash: addr,
+  routeFee: z.string().regex(/^\d+$/),
+  hubBlock: z.number().int(),
+});
 const SolanaCfg = z.object({
   chain: z.string(),
   rpc: z.string().url(),
@@ -70,29 +95,7 @@ const SolanaCfg = z.object({
     }),
   ),
   /** Investing from this cluster (docs/SOLANA.md part 2): the notes_access program there, the hub at home. */
-  access: z
-    .object({
-      chain: z.string(),
-      rpc: z.string().url(),
-      selector: z.string().regex(/^\d+$/),
-      router: sol,
-      program: sol,
-      state: sol,
-      inbox: sol,
-      vault: sol,
-      sender: sol,
-      cashMint: sol,
-      cashDecimals: z.number().int(),
-      cashSymbol: z.string(),
-      homeSelector: z.string().regex(/^\d+$/),
-      gateway: addr,
-      hub: addr,
-      route: addr,
-      cash: addr,
-      routeFee: z.string().regex(/^\d+$/),
-      hubBlock: z.number().int(),
-    })
-    .optional(),
+  access: SolanaAccessCfg.optional(),
 });
 
 /**
@@ -134,6 +137,8 @@ export const ChainCfg = z.object({
   /** Collateral locked on Solana (docs/SOLANA.md), passed to the app as is: per cluster, the vault program and its
    * accounts there, and this chain's HomeGatewayV3 and receipts (core servedSolana). */
   solana: z.array(SolanaCfg).default([]),
+  /** Investing from Solana in this chain's notes, per cluster: one program there serves several chains. */
+  solanaAccess: z.array(SolanaAccessCfg).default([]),
   /** Earlier engines on this chain, oldest first. */
   legacyEngines: z.array(LegacyEngineCfg).default([]),
   /** Earlier gateway–vault pairs of the CURRENT engine (replaced by a newer pair): receipts still held in wallets
