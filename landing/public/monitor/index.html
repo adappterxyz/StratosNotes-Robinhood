@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Collateral monitor for tokenized stocks · notes.markets</title>
+<meta name="description" content="Before a Solana stock token backs a structured note: how much of it can be sold, who holds it, and how fresh its price is. Built on CoinGecko data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<style>
+/* The landing's language: white ground, Ink type, one Signal accent, mono labels, 1px lines. Light only. */
+:root {
+  --ink: #0E1116; --signal: #12A971; --signal-ink: #0B7A52; --signal-wash: #E8F6F0;
+  --slate: #4A5060; --paper: #F4F5F7; --white: #FFFFFF; --muted: #646B78;
+  --border: #E3E5EA; --border-strong: #CBD0D8;
+  --amber: #9A6200; --amber-wash: #FBF1DC; --down: #B42A2F; --down-wash: #FBEAEA; --off-wash: #EEF0F3;
+  --font-display: "Geist", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-display); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+a { color: var(--signal-ink); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 72px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 40px; }
+.wordmark { white-space: nowrap; font-weight: 700; font-size: 20px; letter-spacing: -0.035em; color: var(--ink); text-decoration: none; }
+.wordmark i { display: inline-block; width: .22em; height: .22em; background: var(--signal); margin: 0 .06em; }
+.wordmark span { font-weight: 400; }
+.asof { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; text-wrap: balance; max-width: 20ch; }
+.lede { margin-top: 14px; max-width: 66ch; color: var(--slate); font-size: 17px; }
+
+.panel { margin-top: 32px; background: var(--white); border: 1px solid var(--border); }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-bottom: 1px solid var(--border); }
+.control { padding: 18px 24px; }
+.control + .control { border-left: 1px solid var(--border); }
+.label { display: block; font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.opts button { padding: 7px 13px; background: var(--white); border: 1px solid var(--border-strong); border-radius: 999px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.opts button:hover { border-color: var(--ink); }
+.opts button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.opts button .n { font-family: var(--font-mono); font-size: 12px; opacity: .7; margin-left: 4px; }
+.opts input { padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 14px; width: 150px; background: var(--white); }
+.opts input[type="search"] { width: 190px; }
+
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 860px; }
+th { text-align: right; font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: bottom; line-height: 1.35; }
+th:first-child, td:first-child { text-align: left; padding-left: 24px; }
+th:last-child, td:last-child { text-align: left; padding-right: 24px; }
+td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; }
+tbody tr.row { cursor: pointer; }
+tbody tr.row:hover { background: #FAFBFC; }
+tbody tr.row[aria-expanded="true"] { background: #FAFBFC; }
+.tok { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tok img { width: 28px; height: 28px; border-radius: 6px; flex: none; background: var(--off-wash); }
+.tok b { display: block; font-weight: 600; letter-spacing: -0.01em; }
+.tok small { display: block; color: var(--muted); font-size: 12px; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim { color: var(--muted); }
+.bad { color: var(--down); font-weight: 600; }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.badge.flag { background: var(--down-wash); color: var(--down); }
+.badge.gap { background: var(--amber-wash); color: var(--amber); }
+.badge.none { background: var(--signal-wash); color: var(--signal-ink); }
+.empty { padding: 40px 24px; text-align: center; color: var(--muted); }
+
+tr.detail td { background: #FAFBFC; text-align: left; padding: 4px 24px 24px; }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.card { background: var(--white); border: 1px solid var(--border); padding: 16px; min-width: 0; }
+.card h3 { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; }
+.card p, .card li { font-size: 14px; color: var(--slate); }
+.card ul { list-style: none; display: grid; gap: 8px; }
+.card li b { color: var(--ink); font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+.kv dt { color: var(--muted); min-width: 0; }
+.kv dd { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.src { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.links { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
+.links .mono { overflow-wrap: anywhere; min-width: 0; }
+
+
+.notes { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.notes .card h3 { margin-bottom: 8px; }
+.notes .card p + p { margin-top: 8px; }
+footer { margin-top: 32px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+@media (max-width: 860px) {
+  .controls, .notes, .dgrid { grid-template-columns: 1fr; }
+  .control + .control { border-left: 0; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="wordmark" href="/" aria-label="notes.markets">notes<i></i><span>markets</span></a>
+    <span class="asof" id="asof">Loading</span>
+  </header>
+
+  <h1>Can this stock token be sold if a note needs it?</h1>
+  <p class="lede">A stock token can have a quoted price and still be hard to sell. Before one backs a structured note, this page checks every Solana stock token CoinGecko lists: how much its pools hold, how much it trades, who holds it, and how fresh its price is. A flag means review it first. No flag is not an approval.</p>
+
+  <section class="panel" aria-label="Monitored tokens">
+    <div class="controls">
+      <div class="control">
+        <span class="label" id="size-label">If the note had to sell</span>
+        <div class="opts" role="group" aria-labelledby="size-label" id="sizes"></div>
+      </div>
+      <div class="control">
+        <span class="label" id="show-label">Show</span>
+        <div class="opts" role="group" aria-labelledby="show-label" id="filters"></div>
+      </div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th scope="col">Token</th>
+          <th scope="col">Quoted<br>price</th>
+          <th scope="col">In Solana<br>pools</th>
+          <th scope="col">Traded 24h<br>on Solana</th>
+          <th scope="col" id="th-loss">Est. loss on sale</th>
+          <th scope="col">Top 10<br>holders</th>
+          <th scope="col">Flags</th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="7" class="empty">Loading the monitor…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="notes">
+    <div class="card">
+      <h3>What the flags mean</h3>
+      <ul id="legend"></ul>
+    </div>
+    <div class="card">
+      <h3>Limits</h3>
+      <p>The loss on a sale is an estimate: it treats a token’s pools as one constant-product pool with half the liquidity on each side. Concentrated-liquidity pools lose less near the current price and more beyond it.</p>
+      <p>Holder shares count token accounts, so a pool, a custodian or an exchange wallet appears as one large holder. Most stock tokens are concentrated by that measure; the number is shown for every token, flagged or not.</p>
+      <p>Only liquidity on Solana DEXs is counted. Issuer redemption and centralized exchanges are not.</p>
+      <p id="coverage"></p>
+    </div>
+  </div>
+
+  <footer>
+    <span>Market, pool and holder data by <a href="https://www.coingecko.com/en/api?utm_source=notes-markets&utm_medium=referral" target="_blank" rel="noopener">CoinGecko API</a>. Mint settings and pool holdings read from Solana.</span>
+    <span><a href="/api/monitor">JSON</a> · <a href="/">notes.markets</a></span>
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = (n, small) => n == null ? '–' : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `$${(n / 1e3).toFixed(0)}k` : n >= 1e3 ? `$${(n / 1e3).toFixed(1).replace('.0', '')}k` : `$${n.toFixed(small || n < 10 ? 2 : 0)}`;
+const price = (n) => n == null ? '–' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 })}`;
+const pct = (n) => n == null ? '–' : n >= 99.5 ? '≈100%' : `${n.toFixed(n < 10 ? 1 : 0)}%`;
+const when = (t) => t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC' : 'never';
+const short = (a) => a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '–';
+
+const SIZES = [1000, 10000, 50000, 250000];
+const FILTERS = [['all', 'All'], ['flagged', 'Flagged'], ['unknown', 'Not fully checked'], ['none', 'No flags']];
+const LEGEND = [
+  ['No usable pool', 'Its Solana pools hold under $1,000 in all, or CoinGecko tracks none.'],
+  ['Thin liquidity', 'Selling the chosen amount is estimated to lose more than 2%.'],
+  ['Sparse trading', 'Fewer than 10 swaps in its main pool, or under $5,000 traded on Solana, in 24 hours.'],
+  ['Concentrated', 'The ten largest accounts hold 80% of the supply or more.'],
+  ['Price gap', 'The pool price is more than 2% away from CoinGecko’s quoted price.'],
+  ['Stale price', 'CoinGecko had not updated the quote for over an hour.'],
+];
+const state = { size: 10000, filter: 'all', q: '', data: null, open: null, details: {} };
+
+$('legend').innerHTML = LEGEND.map(([a, b]) => `<li><b>${a}.</b> ${b}</li>`).join('') +
+  '<li><b>Not fully checked.</b> Something could not be read or is out of date. It is shown in amber, never as clear.</li>';
+
+function controls() {
+  const c = state.data?.coverage;
+  $('sizes').innerHTML = SIZES.map((s) => `<button type="button" data-size="${s}" aria-pressed="${state.size === s}">${usd(s)}</button>`).join('') +
+    `<input id="custom" type="number" min="100" step="100" inputmode="numeric" placeholder="Other amount, $" aria-label="Other amount in US dollars" value="${SIZES.includes(state.size) ? '' : state.size}">`;
+  $('filters').innerHTML = FILTERS.map(([id, label]) => {
+    const n = !c ? '' : id === 'all' ? c.tokens : c[id];
+    return `<button type="button" data-filter="${id}" aria-pressed="${state.filter === id}">${label}<span class="n">${n}</span></button>`;
+  }).join('') + `<input id="q" type="search" placeholder="Search a ticker" aria-label="Search a ticker or name" value="${esc(state.q)}">`;
+}
+
+function badges(a) {
+  const out = a.flags.map((f) => `<span class="badge flag" title="${esc(f.why)}">${esc(f.label)}</span>`)
+    .concat(a.gaps.map((g) => `<span class="badge gap" title="${esc(g.why)}">${esc(g.label)}</span>`));
+  return out.length ? out.join('') : '<span class="badge none">No flags</span>';
+}
+
+function rows() {
+  const d = state.data;
+  if (!d) return;
+  $('th-loss').innerHTML = `Est. loss<br>selling ${usd(d.thresholds.positionUsd)}`;
+  const q = state.q.trim().toLowerCase();
+  const list = d.tokens.filter((t) => (state.filter === 'all' || t.assessment.status === state.filter) &&
+    (!q || t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.mint.toLowerCase() === q));
+  if (!list.length) {
+    $('rows').innerHTML = `<tr><td colspan="7" class="empty">${d.tokens.length ? 'No token matches.' : 'The monitor has not read anything yet. It fills in over the next few minutes.'}</td></tr>`;
+    return;
+  }
+  $('rows').innerHTML = list.map((t) => {
+    const a = t.assessment, o = t.onchain, h = t.holders;
+    const flagged = (id) => a.flags.some((f) => f.id === id);
+    const open = state.open === t.mint;
+    return `<tr class="row" data-mint="${t.mint}" tabindex="0" role="button" aria-expanded="${open}">
+      <td><div class="tok">${t.image ? `<img src="${esc(t.image)}" alt="" loading="lazy">` : '<img alt="">'}<div><b>${esc(t.symbol)}</b><small>${esc(t.name)}</small></div></div></td>
+      <td class="num ${flagged('stale-quote') ? 'bad' : ''}">${price(t.quote.price)}</td>
+      <td class="num ${flagged('no-market') ? 'bad' : ''}">${o ? usd(o.reserveUsd, true) : '<span class="dim">not read</span>'}</td>
+      <td class="num ${flagged('sparse') ? 'bad' : ''}">${o ? usd(o.volume24h, true) : '<span class="dim">not read</span>'}</td>
+      <td class="num ${flagged('thin') || flagged('no-market') ? 'bad' : ''}">${a.impactPct == null ? '<span class="dim">–</span>' : pct(a.impactPct)}</td>
+      <td class="num ${flagged('concentrated') ? 'bad' : ''}">${h && h.top10 != null ? pct(h.top10) : '<span class="dim">not read</span>'}</td>
+      <td><div class="flags">${badges(a)}</div></td>
+    </tr>${open ? `<tr class="detail"><td colspan="7">${detail(t)}</td></tr>` : ''}`;
+  }).join('');
+}
+
+function detail(t) {
+  const a = t.assessment, o = t.onchain, h = t.holders, x = state.details[t.mint];
+  const why = a.flags.concat(a.gaps).map((f) => `<li><b>${esc(f.label)}.</b> ${esc(f.why)}</li>`).join('') ||
+    '<li>Every check ran and none tripped. That is not an approval: see the limits below.</li>';
+  const sale = a.maxSaleUsd == null ? '' : `<li>Largest sale estimated to lose 2% or less: <b>${usd(a.maxSaleUsd)}</b>.</li>`;
+  const gap = a.gapPct == null ? '' : `<li>Pool price ${price(o.price)} against a quoted ${price(t.quote.price)}: <b>${a.gapPct >= 0 ? '+' : ''}${a.gapPct.toFixed(2)}%</b>.</li>`;
+  let pools = '<p class="dim">Loading pools…</p>', sol = '<p class="dim">Reading Solana…</p>';
+  if (x && x.error) pools = sol = `<p>${esc(x.error)}</p>`;
+  else if (x) {
+    pools = x.pools ? (x.pools.length ? `<dl class="kv">${x.pools.slice(0, 6).map((p) => `<dt>${esc(p.name)} <span class="dim">${esc(p.dex)}</span></dt><dd>${usd(p.reserveUsd, true)}</dd>`).join('')}</dl>
+      <p class="src">${x.pools.length} pool${x.pools.length === 1 ? '' : 's'} tracked by CoinGecko${x.pools.length > 6 ? ', the six largest shown' : ''}. Main pool: ${x.pools[0].trades24h} swaps by ${x.pools[0].traders24h} wallets in 24h.</p>` : '<p>CoinGecko tracks no pool for this token.</p>')
+      : `<p>${esc(x.poolsError || 'The pool list could not be read.')}</p>`;
+    const c = x.solana.controls, inv = x.solana.inventory;
+    const who = (v) => v ? short(v) : 'none';
+    sol = c ? `<dl class="kv">
+        <dt>Supply</dt><dd>${c.supply.toLocaleString('en-US', { maximumFractionDigits: 2 })}</dd>
+        <dt>Can freeze an account</dt><dd>${who(c.freezeAuthority)}</dd>
+        <dt>Can move or burn any balance</dt><dd>${who(c.permanentDelegate)}</dd>
+        <dt>Can pause all transfers</dt><dd>${c.pauseAuthority ? `${short(c.pauseAuthority)}${c.paused ? ', PAUSED' : ''}` : 'none'}</dd>
+        <dt>Can mint more</dt><dd>${who(c.mintAuthority)}</dd>
+        <dt>Balance multiplier</dt><dd>${c.uiMultiplier == null ? 'none' : c.uiMultiplier}</dd>
+        ${inv ? `<dt>Tokens in the main pool</dt><dd>${inv.tokens.toLocaleString('en-US', { maximumFractionDigits: 2 })}${t.quote.price ? ` (${usd(inv.tokens * t.quote.price)})` : ''}</dd>` : ''}
+      </dl><p class="src">Read from Solana (${esc(x.solana.rpc)}) at slot ${c.slot.toLocaleString('en-US')}; ${c.program === 'token-2022' ? 'a Token-2022 mint' : 'an SPL Token mint'}.${x.solana.error ? ' ' + esc(x.solana.error) : ''}</p>`
+      : `<p>${esc(x.solana.error || 'Solana could not be read.')}</p>`;
+  }
+  return `<div class="dgrid">
+    <div class="card"><h3>Why</h3><ul>${why}${sale}${gap}</ul>
+      <p class="src">Quote read ${when(t.quoteAt)}; pools ${when(o && o.at)}; holders ${h && h.updatedAt ? when(h.updatedAt) : 'not read'}${h && h.count != null ? `, ${h.count.toLocaleString('en-US')} holders` : ''}.</p></div>
+    <div class="card"><h3>Pools on Solana</h3>${pools}</div>
+    <div class="card"><h3>What the issuer can do to the token</h3>${sol}</div>
+  </div>
+  <div class="links"><span class="mono">${esc(t.mint)}</span>
+    <a href="https://www.coingecko.com/en/coins/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">CoinGecko</a>
+    <a href="https://www.geckoterminal.com/solana/tokens/${t.mint}" target="_blank" rel="noopener">Pools on GeckoTerminal</a>
+    <a href="https://solscan.io/token/${t.mint}" target="_blank" rel="noopener">Solscan</a></div>`;
+}
+
+async function loadDetail(mint) {
+  if (state.details[mint]) return;
+  try {
+    const r = await fetch(`/api/monitor/token/${mint}`);
+    state.details[mint] = r.ok ? await r.json() : { error: (await r.json().catch(() => ({}))).error || `Could not load (${r.status}).` };
+  } catch { state.details[mint] = { error: 'Could not load the details.' }; }
+  if (state.open === mint) rows();
+}
+
+async function load() {
+  try {
+    const r = await fetch(`/api/monitor?position=${state.size}`);
+    if (!r.ok) throw new Error(String(r.status));
+    state.data = await r.json();
+  } catch {
+    $('rows').innerHTML = '<tr><td colspan="7" class="empty">The monitor could not be loaded. Try again in a minute.</td></tr>';
+    return;
+  }
+  const d = state.data, c = d.coverage;
+  $('asof').textContent = `Solana mainnet · quotes read ${when(c.quotesReadAt)}`;
+  $('coverage').textContent = `Coverage now: ${c.tokens} tokens; pools read for ${c.poolsRead}, holders for ${c.holdersRead}. Holder snapshots are read for tokens with at least $1,000 in pools, a few a minute, within ${d.budget.limit} CoinGecko calls a day (${d.budget.used} used today).` + (d.lastError ? ` Last error: ${d.lastError.message}` : '');
+  controls();
+  rows();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-size]');
+  if (b) { state.size = Number(b.dataset.size); controls(); load(); return; }
+  const f = e.target.closest('button[data-filter]');
+  if (f) { state.filter = f.dataset.filter; controls(); rows(); return; }
+  if (e.target.closest('a')) return;
+  const r = e.target.closest('tr.row');
+  if (r) toggle(r.dataset.mint);
+});
+document.addEventListener('keydown', (e) => {
+  const r = e.target.closest && e.target.closest('tr.row');
+  if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(r.dataset.mint); }
+});
+function toggle(mint) {
+  state.open = state.open === mint ? null : mint;
+  rows();
+  if (state.open) loadDetail(mint);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'custom') { const v = Number(e.target.value); if (v >= 100) { state.size = Math.round(v); load(); } }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'q') { state.q = e.target.value; rows(); }
+});
+controls();
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

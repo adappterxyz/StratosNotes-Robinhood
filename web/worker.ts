@@ -25,6 +25,10 @@ import { bindingSender, type EmailBinding } from '../services/edge/src/notify';
 import { mockSender, type MockSender } from '../services/notifier/src/sender';
 import { CHAINS } from '../packages/sdk/src/model';
 import { runCron } from '../services/edge/src/scheduled';
+import { CoinGecko } from '../services/monitor/src/coingecko';
+import { d1Storage } from '../services/monitor/src/d1';
+import { handle as monitorApi } from '../services/monitor/src/http';
+import { load as loadMonitor, save as saveMonitor, tick as monitorTick, SCHEDULE as MONITOR_SCHEDULE } from '../services/monitor/src/snapshot';
 import apiJson from '../deployments/server/api.json';
 import indexerJson from '../deployments/server/indexer.json';
 
@@ -58,6 +62,14 @@ interface Env {
   CMC_API_KEY?: string;
   /** Atlas API key (/api/market/atlas: signed live prices). Secret. */
   ATLAS_API_KEY?: string;
+  /** CoinGecko API key (the collateral monitor, /api/monitor). Secret. A Demo key works. */
+  COINGECKO_API_KEY?: string;
+  /** "pro" for a paid CoinGecko key; anything else is a Demo key. */
+  COINGECKO_PLAN?: string;
+  /** CoinGecko calls the monitor may make a day (default 300, which a Demo key's monthly allowance covers). */
+  MONITOR_DAILY_CALLS?: string;
+  /** Solana mainnet RPC for the monitor's token view (default: the public endpoint). */
+  SOLANA_RPC?: string;
   /** Shared secret for /internal/email. */
   EMAIL_RELAY_SECRET?: string;
 }
@@ -215,6 +227,32 @@ async function proxy(req: Request, env: Env, url: URL): Promise<Response> {
   }
 }
 
+const monitorDeps = (env: Env) => ({
+  cg: env.COINGECKO_API_KEY
+    ? new CoinGecko({ apiKey: env.COINGECKO_API_KEY, plan: env.COINGECKO_PLAN === 'pro' ? ('pro' as const) : ('demo' as const) })
+    : null,
+  solanaRpc: env.SOLANA_RPC ?? 'https://api.mainnet-beta.solana.com',
+  schedule: { ...MONITOR_SCHEDULE, dailyCalls: Number(env.MONITOR_DAILY_CALLS) || MONITOR_SCHEDULE.dailyCalls },
+});
+
+/** Every minute: a few CoinGecko calls of the monitor's most overdue work, within its daily budget. */
+async function refreshMonitor(env: Env): Promise<void> {
+  const { cg, schedule } = monitorDeps(env);
+  if (!env.DB || !cg) return;
+  try {
+    const store = d1Storage(env.DB);
+    const state = await loadMonitor(store);
+    // A Demo key allows 30 calls a minute; a pass uses at most 15 and leaves the rest for the token view.
+    const r = await monitorTick(state, cg, Math.floor(Date.now() / 1000), 15, schedule);
+    if (r.calls || r.error) {
+      await saveMonitor(store, state);
+      console.log(JSON.stringify({ cron: 'monitor', calls: r.calls, today: state.calls, did: r.did, error: r.error }));
+    }
+  } catch (e) {
+    console.log(JSON.stringify({ cron: 'monitor', error: e instanceof Error ? e.message : String(e) }));
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     // One canonical host: the earlier domain and www redirect to notes.markets.
@@ -238,6 +276,12 @@ export default {
       if (!env.AI) return json({ error: 'The AI assistant is not configured here.' }, 503);
       return ai(req, env);
     }
+    if (url.pathname === '/api/monitor' || url.pathname.startsWith('/api/monitor/')) {
+      if (!env.DB) return json({ error: 'The monitor is not configured here.' }, 503);
+      const res = await monitorApi(req, { ...monitorDeps(env), store: d1Storage(env.DB) });
+      if (res) return res;
+    }
+    if (url.pathname === '/monitor') return Response.redirect(`${url.origin}/monitor/`, 301);
     if (url.pathname.startsWith('/api/')) {
       if (env.DB && env.API_MODE !== 'proxy') return edgeApp(env).fetch(req);
       return proxy(req, env, url);
@@ -277,6 +321,7 @@ export default {
   /** Every minute: index the note chains (Robinhood Chain testnet, Base Sepolia) into D1, then plan, queue and send due notifications. */
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
     if (!env.DB) return;
+    ctx.waitUntil(refreshMonitor(env));
     const work = runCron({
       store: new Store(env.DB),
       config: edgeConfig(env),

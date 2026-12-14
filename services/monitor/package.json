@@ -1,0 +1,18 @@
+{
+  "name": "@sn/monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Collateral monitor for tokenized stocks on Solana: liquidity, holder concentration and stale-price flags from CoinGecko data",
+  "scripts": {
+    "start": "tsx src/node.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

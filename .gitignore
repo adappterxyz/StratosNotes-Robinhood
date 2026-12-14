@@ -30,3 +30,5 @@ landing/dist/
 landing/tsconfig.tsbuildinfo
 .keys
 .dev.vars
+services/monitor/.cache/
+!.env.example
