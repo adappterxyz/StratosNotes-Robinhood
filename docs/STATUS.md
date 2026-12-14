@@ -37,7 +37,7 @@ collateral's chain and the investor's chain, and it says what happens and whethe
 |---|---|---|---|
 | The note's own chain | Any note on that chain | There, in its currency (USDC on Base, USDG on Robinhood Chain, test USDT on BNB Chain), with no fee; in the collateral after a default | Run live on all three |
 | Solana devnet | Base notes the issuer has opened to Solana | On Solana in USDC, less the 0.10 USDC route fee per claim; in the collateral (TSLAx) after a default | Run live: both kinds of payout |
-| Solana devnet | Notes on Robinhood Chain or BNB Chain | | Not available: only the Base hub has a Solana desk |
+| Solana devnet | Notes on Robinhood Chain or BNB Chain the issuer has opened to Solana | Paid for on Solana in USDC. Claims are paid on the note's chain, in its currency, to an address the holder names: there is no route or float to Solana from these two chains | Deployed 2026-12-14 (one Solana program serves all three chains); a first live run is in progress |
 | Another of the three EVM chains | Notes of either other chain that the issuer has opened to it | There, in that chain's currency, from notes.markets' own float on it, less a fee of 0.10 per claim; after a default, in the collateral to an address on the note's chain | Run live for all six pairs: Base note 5 (2026-12-10), Base note 6 and note 9 on Robinhood Chain and BNB Chain (2026-12-11) |
 
 ## Contracts
@@ -58,23 +58,35 @@ Base Sepolia only, for Solana:
 | Contract | Address |
 |---|---|
 | Collateral gateway v3 (`HomeGatewayV3`) | `0x50F3f98473e916E8B30308EFCa9c256A1546Bb0d` |
-| `NoteHub` | `0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2` |
-| Hub gateway (`HomeGatewayV3`) | `0xc74EA0510B94a1c32660FbBd4ac74073F432599E` |
-| Cash route (`CcipTokenRoute`, USDC over CCIP) | `0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB` |
-| Earlier hub, gateway and route (2026-12-04 to 2026-12-08; note 1 was sold through it) | `0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e`, `0x66db905729dF99a39DbAa5fC6986FC75294D393E`, `0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E` |
+| Cash route (`CcipTokenRoute`, USDC over CCIP), used by the Base hub below | `0x7E0Df0A9B768695Bc9E8f917a2611BCb8b288fcB` |
 
-Selling notes between the three EVM chains (records: `deployments/spokes/<home>.json`, `deployments/floats.json`).
-Each chain has a hub for its own notes, a desk for each other chain's notes, and one float that both takes cash for
-claims paid elsewhere and pays the claims other chains send it:
+Selling notes to investors on other chains (records: `deployments/spokes/<home>.json`, `deployments/floats.json`,
+`deployments/solana/devnet.json`). Each chain has a hub for its own notes, a desk for each other chain's notes, and
+one float that both takes cash for claims paid elsewhere and pays the claims other chains send it. Each hub also
+serves Solana, through the one `notes_access` program there. These hubs and desks are from 2026-12-14: they can
+cancel a subscription that got no answer.
 
 | | Robinhood Chain testnet | Base Sepolia | BNB Chain testnet |
 |---|---|---|---|
-| `NoteHub` | `0x364cF7b108B24B0795EA42650221d5Af1b40c8Ee` | `0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2` (the Solana hub above) | `0x229c9C2B82099477C506CBcb9b727c83aC61DEC9` |
-| Hub gateway (`HomeGatewayV3`) | `0x2c580EB1850D3DeF0F58732E4021a8611b890EA4` | `0xc74EA0510B94a1c32660FbBd4ac74073F432599E` | `0x544fe31558Ed7d3C114310f070091886A1dCbf99` |
+| `NoteHub` | `0x2b1507987796AC59283700882753f8fd3d6ce726` | `0x3b51a9da2aC8ffBF150ae83097dFB71b0794dd07` | `0xfb06B1f5c44D204A820E36DFe953167C422B7A3F` |
+| Hub gateway (`HomeGatewayV3`) | `0x872711F916B5E2610d85078f648a025F43c76b98` | `0x320249090C6E9C36faEfd46b5Dd7AA8781CDcEf3` | `0x82Ec64Bb2D1bcC22298c4086A492Ea6C8dE183b3` |
 | Float (`FloatRoute`) | `0xbaEF4C3D7177e6B1930D8854228724E3910268A6` | `0x81E6205e1Fa191B791e24E02d59ecD4256fE4e73` | `0xedfF29F269A7E57b7546811f50B04Db2eC17fD07` |
-| Desk (`SpokeDesk`) for Robinhood Chain notes | | `0xee4F56DaCf0f6Cb3795418DAF69ABbccA47de4c2` | `0xd089440108a078Ff03997728cdF006D96A3Ca5a2` |
-| Desk for Base notes | `0x2B953543dF04F2578e423b4F10de42dB9199085D` | | `0x09f4688404b2b695DD8cDa9f3Aa67Da5A7f0A4c4` |
-| Desk for BNB Chain notes | `0x13c11c1dC02f3eF0aa50b7a5242cF51f1227c68B` | `0x07C92B1512DBb4673c452B209AdE0D2fB253d4C4` | |
+| Desk (`SpokeDesk`) for Robinhood Chain notes |  | `0x39cdE90739D96103F960059eaffd2c322DD69b84` | `0x860198A24B11511e5aa297507120858026cf41EC` |
+| Desk for Base notes | `0xb05d5e2C7087bAa4aac5F7115032d75674338FA7` |  | `0x1e656E474179FA0aAc72E43922d6355077d3FFC4` |
+| Desk for BNB Chain notes | `0xE2f36E824Cf68638B3C0feAe1849BdF713A2ecF0` | `0x727c8B170E027f3Eef99458D2708a7B6F3cbd1Db` |  |
+
+The hubs, hub gateways and desks before them (to 2026-12-14) stay on their chains with the notes sponsored there
+(Base notes 2, 3, 5, 6 and 7, Robinhood Chain note 9, BNB Chain note 9); the app and the Solana program no longer
+use them (`deployments/spokes/previous/`):
+
+| | Robinhood Chain testnet | Base Sepolia | BNB Chain testnet |
+|---|---|---|---|
+| `NoteHub` | `0x364cF7b108B24B0795EA42650221d5Af1b40c8Ee` | `0x40153C9fA6BEB2aa4E4A8B40385CDa896008F2b2` | `0x229c9C2B82099477C506CBcb9b727c83aC61DEC9` |
+| Hub gateway | `0x2c580EB1850D3DeF0F58732E4021a8611b890EA4` | `0xc74EA0510B94a1c32660FbBd4ac74073F432599E` | `0x544fe31558Ed7d3C114310f070091886A1dCbf99` |
+| Desk for Robinhood Chain notes |  | `0xee4F56DaCf0f6Cb3795418DAF69ABbccA47de4c2` | `0xd089440108a078Ff03997728cdF006D96A3Ca5a2` |
+| Desk for Base notes | `0x2B953543dF04F2578e423b4F10de42dB9199085D` |  | `0x09f4688404b2b695DD8cDa9f3Aa67Da5A7f0A4c4` |
+| Desk for BNB Chain notes | `0x13c11c1dC02f3eF0aa50b7a5242cF51f1227c68B` | `0x07C92B1512DBb4673c452B209AdE0D2fB253d4C4` |  |
+| Earliest Base hub, gateway and route (2026-12-04 to 2026-12-08; note 1 was sold through it) | | `0xbDA4Cc537e698c3F189ad48D8a966E750ab90E2e`, `0x66db905729dF99a39DbAa5fC6986FC75294D393E`, `0x53A0450fAE2F98B02f9cFC975324EdB90de0E17E` | |
 
 Solana devnet:
 
@@ -203,8 +215,11 @@ payment-by-payment record of notes 3 to 7 cannot be re-read from it; the BNB Hac
 - The floats are not rebalanced automatically. `scripts/floats.ts bot` (pm2 `sn-rh-floats`) reports their balances
   and pays what a float owed once it can; topping a float up stays a manual step, so a claim larger than the float
   waits as a debt until then.
-- No Solana desk for Robinhood Chain or BNB Chain notes, and no Solana collateral for them.
-- Cancelling a cross-chain subscription the note's chain has not answered for an hour is built and tested (EVM
-  desks, the hub, the Solana program) and is not deployed: the live hubs, desks and Solana program are the ones
-  from before it. The refund is the hub's answer to the cancel, so it still needs the note's chain to answer.
+- No Solana collateral for Robinhood Chain or BNB Chain notes, and their notes bought from Solana are not paid on
+  Solana (above).
+- Cancelling a cross-chain subscription the note's chain has not answered for an hour is deployed since 2026-12-14
+  (new hubs and desks on the three EVM chains, the upgraded Solana program). The refund is the hub's answer to the
+  cancel, so it still needs the note's chain to answer. Notes sponsored at the earlier hubs stay there without it;
+  positions bought from Solana through the earlier Base hub (notes 1 to 3, all notes.markets test wallets, nothing
+  owed) can no longer claim from Solana.
 - A claim smaller than the route's 0.10 USDC fee pays nothing; claims add up, so a holder can wait.
