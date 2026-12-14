@@ -37,7 +37,7 @@ collateral's chain and the investor's chain, and it says what happens and whethe
 |---|---|---|---|
 | The note's own chain | Any note on that chain | There, in its currency (USDC on Base, USDG on Robinhood Chain, test USDT on BNB Chain), with no fee; in the collateral after a default | Run live on all three |
 | Solana devnet | Base notes the issuer has opened to Solana | On Solana in USDC, less the 0.10 USDC route fee per claim; in the collateral (TSLAx) after a default | Run live: both kinds of payout |
-| Solana devnet | Notes on Robinhood Chain or BNB Chain the issuer has opened to Solana | Paid for on Solana in USDC. Claims are paid on the note's chain, in its currency, to an address the holder names: there is no route or float to Solana from these two chains | Deployed 2026-12-14 (one Solana program serves all three chains); a first live run is in progress |
+| Solana devnet | Notes on Robinhood Chain or BNB Chain the issuer has opened to Solana | Paid for on Solana in USDC. Claims are paid on the note's chain, in its currency, to an address the holder names: there is no route or float to Solana from these two chains | Deployed 2026-12-14 (one Solana program serves all three chains). Not run live yet: BNB Chain note 11 was opened to Solana at 17:06 UTC that day and Chainlink's testnet network had not delivered the message 75 minutes later (CCIP message `0xfaa13387…b4e2`) |
 | Another of the three EVM chains | Notes of either other chain that the issuer has opened to it | There, in that chain's currency, from notes.markets' own float on it, less a fee of 0.10 per claim; after a default, in the collateral to an address on the note's chain | Run live for all six pairs: Base note 5 (2026-12-10), Base note 6 and note 9 on Robinhood Chain and BNB Chain (2026-12-11) |
 
 ## Contracts
@@ -222,4 +222,6 @@ payment-by-payment record of notes 3 to 7 cannot be re-read from it; the BNB Hac
   cancel, so it still needs the note's chain to answer. Notes sponsored at the earlier hubs stay there without it;
   positions bought from Solana through the earlier Base hub (notes 1 to 3, all notes.markets test wallets, nothing
   owed) can no longer claim from Solana.
+- The new hubs and desks have run one pair live: a Base wallet bought 1 unit of BNB Chain note 11 on 2026-12-14
+  (confirmed in about 20 minutes). The other five pairs and a refund after a cancel have not run on them.
 - A claim smaller than the route's 0.10 USDC fee pays nothing; claims add up, so a holder can wait.
