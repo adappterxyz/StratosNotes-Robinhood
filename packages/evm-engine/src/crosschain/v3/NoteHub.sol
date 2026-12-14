@@ -144,6 +144,9 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
     event SubscriptionRefused(
         bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint64 units
     );
+    event SubscriptionCancelAnswered(
+        bytes32 indexed id, uint256 indexed pid, uint64 indexed chainSelector, bytes32 holder, uint64 units
+    );
     event ReplyQueued(uint256 indexed index, bytes32 indexed id, uint64 indexed chainSelector);
     event ReplySent(uint256 indexed index, bytes32 messageId, uint256 fee);
     event FlushStalled(uint256 indexed index, uint256 fee, uint256 balance);
@@ -295,6 +298,8 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
             uint64 units = m.amount > type(uint64).max ? 0 : uint64(m.amount);
             subs[m.id] = Sub(WAITING, chainSelector, units, m.pid, m.account);
             _trySubscribe(m.id);
+        } else if (m.kind == H.CANCEL) {
+            _cancel(chainSelector, m);
         } else if (m.kind == H.CLAIM) {
             if (claimSeen[m.id]) return;
             claimSeen[m.id] = true;
@@ -309,6 +314,23 @@ contract NoteHub is ISpokeHub, Ownable, ReentrancyGuard {
     function retry(bytes32 id) external nonReentrant {
         if (subs[id].status != WAITING) revert NotWaiting();
         _trySubscribe(id);
+    }
+
+    /// @dev A spoke gave up waiting for an answer. Units already issued stay issued; anything else is refused,
+    ///      including a subscription that never arrived (its id is taken, so it is refused if it comes later).
+    ///      The answer is queued either way, so the spoke can refund or record the units.
+    function _cancel(uint64 chainSelector, H.Msg memory m) internal {
+        Sub storage sub = subs[m.id];
+        if (sub.status == 0) {
+            subs[m.id] = Sub(REFUSED, chainSelector, 0, m.pid, m.account);
+        } else if (sub.chainSelector != chainSelector) {
+            return; // not that spoke's subscription
+        } else if (sub.status == WAITING) {
+            sub.status = REFUSED;
+        }
+        uint64 units = sub.status == CONFIRMED ? sub.units : 0;
+        emit SubscriptionCancelAnswered(m.id, sub.pid, chainSelector, sub.holder, units);
+        _queueReply(m.id, chainSelector, H.encode(H.CONFIRMED, m.id, sub.holder, sub.pid, units, 0, 0));
     }
 
     function _trySubscribe(bytes32 id) internal {

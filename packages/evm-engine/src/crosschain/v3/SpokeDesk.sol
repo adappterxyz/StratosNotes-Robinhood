@@ -17,12 +17,15 @@ import {HubMessages as H} from "./HubMessages.sol";
 ///         - OPEN from home offers a note here: a price per unit in `cash`, a cap and a closing time.
 ///         - `subscribe` takes the price and tells home (SUBSCRIBED). CONFIRMED records the units, or refunds
 ///           what was not issued. The money for issued units waits here for the note's sponsor (PROCEEDS).
+///         - `cancel` is for a subscription home has not answered after `cancelAfter`: it asks home to refuse
+///           it (CANCEL). Home answers with what it issued, zero unless the units already exist, and that
+///           answer refunds the investor here. The desk never refunds without it: only home knows whether the
+///           units were issued, and a refund for issued units would be paid by the note's sponsor.
 ///         - `claim` asks home to pay everything the note owes the caller in one asset: on this chain through
 ///           home's conversion route (which pays the caller's wallet directly), or to a home-chain address.
 /// @dev Trust: messages are accepted only from the home gateway over CCIP, and each id is applied once. The owner
 ///      sets the home gateway and the gas limit and can pause new subscriptions; it has no way to move anyone's
 ///      cash. A payment the token refuses is kept as `owed` and collected later, so a message never gets stuck.
-///      Not built yet (the same as on Solana): a timeout that refunds a subscription home never answers.
 contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -42,6 +45,7 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
         uint64 units;
         uint128 price;
         address investor;
+        uint64 askedAt; // when it was sent, or when home was last asked to cancel it
         uint256 pid;
     }
 
@@ -54,9 +58,12 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
     /// @notice Gas for a SUBSCRIBED or CLAIM execution at home (the hub subscribes at the engine, or pays a claim).
     uint32 public homeGasLimit = 1_500_000;
     bool public paused;
+    /// @notice How long a subscription waits for home's answer before `cancel` may ask for it (and again).
+    uint32 public cancelAfter = 1 hours;
 
     mapping(uint256 pid => Offer) public offers;
     mapping(bytes32 id => Sub) public subs;
+    mapping(address investor => bytes32[]) internal _subsOf;
     mapping(uint256 pid => mapping(address holder => uint64)) public unitsOf;
     /// @notice Paid for issued units and not yet claimed by the note's sponsor.
     mapping(uint256 pid => uint256) public raised;
@@ -75,6 +82,8 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
     event SubscriptionConfirmed(
         bytes32 indexed id, uint256 indexed pid, address indexed investor, uint64 units, uint256 refunded
     );
+    event CancelSent(bytes32 indexed id, uint256 indexed pid, address indexed investor, bytes32 messageId);
+    event CancelAfterSet(uint32 cancelAfter);
     event ProceedsPaid(bytes32 indexed id, uint256 indexed pid, address indexed to, uint256 amount);
     event ClaimSent(
         bytes32 indexed id,
@@ -95,6 +104,8 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
     error NoHome();
     error NothingHeld();
     error NothingOwed();
+    error NotPending();
+    error TooEarly(uint256 from);
     error FeeTooLow(uint256 fee);
     error UnknownSender(uint64 chainSelector, address sender);
     error WrongKind();
@@ -117,6 +128,14 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
         homeGateway = gateway;
         homeGasLimit = gasLimit;
         emit HomeSet(gateway, gasLimit);
+    }
+
+    /// @notice How long a subscription must have waited before `cancel` (at least 10 minutes: an answer needs a
+    ///         round trip over CCIP).
+    function setCancelAfter(uint32 cancelAfter_) external onlyOwner {
+        if (cancelAfter_ < 10 minutes) revert BadInputs();
+        cancelAfter = cancelAfter_;
+        emit CancelAfterSet(cancelAfter_);
     }
 
     /// @notice Stop or resume new subscriptions. Answers, refunds, proceeds and claims are never paused.
@@ -147,7 +166,8 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
         o.taken += units;
         uint256 cost = uint256(units) * o.price;
         id = keccak256(abi.encode(block.chainid, address(this), "sub", sent++));
-        subs[id] = Sub(PENDING, units, o.price, msg.sender, pid);
+        subs[id] = Sub(PENDING, units, o.price, msg.sender, uint64(block.timestamp), pid);
+        _subsOf[msg.sender].push(id);
         cash.safeTransferFrom(msg.sender, address(this), cost);
         bytes32 messageId = _send(H.encode(H.SUBSCRIBED, id, _b32(msg.sender), pid, units, 0, 0));
         emit Subscribed(id, pid, msg.sender, units, cost, messageId);
@@ -162,6 +182,24 @@ contract SpokeDesk is CCIPReceiver, Ownable2Step, ReentrancyGuard {
         id = keccak256(abi.encode(block.chainid, address(this), "claim", sent++));
         bytes32 messageId = _send(H.encode(H.CLAIM, id, _b32(msg.sender), pid, 0, asset, uint256(homeDest)));
         emit ClaimSent(id, pid, msg.sender, asset, homeDest, messageId);
+    }
+
+    /// @notice Anyone, for a subscription home has not answered for `cancelAfter`: ask home to refuse it. Home's
+    ///         answer refunds the investor, or records the units if they were issued after all. May be asked
+    ///         again after another `cancelAfter`. `msg.value` pays the CCIP fee; the excess is returned.
+    function cancel(bytes32 id) external payable nonReentrant returns (bytes32 messageId) {
+        Sub storage s = subs[id];
+        if (s.status != PENDING) revert NotPending();
+        uint256 from = uint256(s.askedAt) + cancelAfter;
+        if (block.timestamp < from) revert TooEarly(from);
+        s.askedAt = uint64(block.timestamp);
+        messageId = _send(H.encode(H.CANCEL, id, _b32(s.investor), s.pid, s.units, 0, 0));
+        emit CancelSent(id, s.pid, s.investor, messageId);
+    }
+
+    /// @notice Every subscription id `investor` has made here, oldest first (read each with `subs`).
+    function subsOf(address investor) external view returns (bytes32[] memory) {
+        return _subsOf[investor];
     }
 
     /// @notice Collect a refund or proceeds the token refused to pay at the time.

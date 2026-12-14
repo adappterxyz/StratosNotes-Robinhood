@@ -198,10 +198,13 @@ payment-by-payment record of notes 3 to 7 cannot be re-read from it; the BNB Hac
 - No audit. No mainnet. No external users: every wallet in the runs above is a notes.markets test wallet.
 - Chainlink CRE runs in the simulator, not on a DON; its reports cannot carry the Base builder code.
 - The screens for buying from another EVM chain and for opening a note to one (note page, portfolio) are built
-  and were run against the live contracts from a local build; they are not on notes.markets yet. They handle cash
-  claims only, not a claim in collateral.
-- The floats are not rebalanced automatically. `scripts/floats.ts` reports their balances and debts and can top up
-  or settle, but it is run by hand; a claim larger than the float waits as a debt until it is topped up.
+  and were run against the live contracts from a local build. A claim of a token (the stock of a physical
+  delivery, collateral after a default) is built on those screens and has not been run against a live note yet.
+- The floats are not rebalanced automatically. `scripts/floats.ts bot` (pm2 `sn-rh-floats`) reports their balances
+  and pays what a float owed once it can; topping a float up stays a manual step, so a claim larger than the float
+  waits as a debt until then.
 - No Solana desk for Robinhood Chain or BNB Chain notes, and no Solana collateral for them.
-- No timeout that refunds a cross-chain subscription whose answer never arrives.
+- Cancelling a cross-chain subscription the note's chain has not answered for an hour is built and tested (EVM
+  desks, the hub, the Solana program) and is not deployed: the live hubs, desks and Solana program are the ones
+  from before it. The refund is the hub's answer to the cancel, so it still needs the note's chain to answer.
 - A claim smaller than the route's 0.10 USDC fee pays nothing; claims add up, so a holder can wait.

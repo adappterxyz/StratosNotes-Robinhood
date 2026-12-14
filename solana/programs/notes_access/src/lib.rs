@@ -61,6 +61,9 @@ pub const KIND_CONFIRMED: u8 = 17;
 pub const KIND_PROCEEDS: u8 = 18;
 pub const KIND_SUBSCRIBED: u8 = 32;
 pub const KIND_CLAIM: u8 = 33;
+pub const KIND_CANCEL: u8 = 34;
+/// How long a subscription waits for the hub's answer before `cancel` may ask for it (and again), seconds.
+pub const CANCEL_AFTER: i64 = 3600;
 pub const MESSAGE_LEN: usize = 224;
 pub const INBOX_CAPACITY: usize = 32;
 pub const MAX_EXTRA_ARGS: usize = 64;
@@ -272,8 +275,33 @@ pub mod notes_access {
         s.units = units;
         s.cash = cash;
         s.status = SUB_PENDING;
+        s.asked_at = Clock::get()?.unix_timestamp;
         ctx.accounts.state.nonce = nonce;
         emit!(Subscribed { id, pid, holder, units, cash, nonce, message_id });
+        Ok(())
+    }
+
+    /// Anyone, for a subscription the hub has not answered for `CANCEL_AFTER`: ask the hub to refuse it (CANCEL).
+    /// The hub answers with what it issued, zero unless the units already exist, and that answer refunds the
+    /// wallet here (`apply_confirmed`). The program never refunds without it: only the hub knows whether the units
+    /// were issued. May be asked again after another `CANCEL_AFTER`. Remaining accounts: as for `subscribe`.
+    pub fn cancel<'info>(ctx: Context<'_, '_, 'info, 'info, Cancel<'info>>, max_fee: u64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let s = &mut ctx.accounts.sub;
+        require!(s.status == SUB_PENDING, AccessError::NotPending);
+        require!(now >= s.asked_at.saturating_add(CANCEL_AFTER), AccessError::TooEarly);
+        s.asked_at = now;
+        let data = encode_message(KIND_CANCEL, &s.id, &s.holder.to_bytes(), &s.pid, s.units, 0, &[0u8; 32]);
+        let message_id = send_home(
+            &ctx.accounts.state,
+            &ctx.accounts.router.to_account_info(),
+            &ctx.accounts.ccip_sender.to_account_info(),
+            &ctx.accounts.user.to_account_info(),
+            ctx.remaining_accounts,
+            data,
+            max_fee,
+        )?;
+        emit!(CancelSent { id: s.id, pid: s.pid, holder: s.holder, message_id });
         Ok(())
     }
 
@@ -598,6 +626,8 @@ pub struct Sub {
     pub units: u64,
     pub cash: u64,
     pub status: u8,
+    /// When it was sent, or when the hub was last asked to cancel it.
+    pub asked_at: i64,
 }
 
 /// A wallet's units of a note, held for it at home by the hub.
@@ -890,6 +920,23 @@ pub struct Claim<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[derive(Accounts)]
+pub struct Cancel<'info> {
+    #[account(seeds = [STATE_SEED], bump)]
+    pub state: Account<'info, State>,
+    #[account(mut)]
+    pub sub: Account<'info, Sub>,
+    /// CHECK: the program's sender address.
+    #[account(mut, seeds = [CCIP_SENDER_SEED], bump = state.sender_bump)]
+    pub ccip_sender: UncheckedAccount<'info>,
+    #[account(mut)]
+    pub user: Signer<'info>,
+    /// CHECK: the CCIP router program.
+    #[account(address = state.router @ AccessError::WrongAccount, executable)]
+    pub router: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
 // -------------------------------------------------------------------------------------------------------------
 // Events and errors
 // -------------------------------------------------------------------------------------------------------------
@@ -914,6 +961,14 @@ pub struct NoteOpened {
     pub price: u64,
     pub cap: u64,
     pub closes_at: i64,
+}
+
+#[event]
+pub struct CancelSent {
+    pub id: [u8; 32],
+    pub pid: [u8; 32],
+    pub holder: Pubkey,
+    pub message_id: [u8; 32],
 }
 
 #[event]
@@ -993,6 +1048,10 @@ pub enum AccessError {
     WrongAccount,
     #[msg("More than the note's proceeds here")]
     AboveProceeds,
+    #[msg("This subscription is not waiting for an answer")]
+    NotPending,
+    #[msg("Too early to cancel: the answer may still be on its way")]
+    TooEarly,
     #[msg("This wallet holds no units of the note")]
     NoUnits,
 }

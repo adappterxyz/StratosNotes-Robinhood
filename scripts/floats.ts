@@ -3,6 +3,9 @@
  * balances for the answers they send (deployments/spokes/<home>.json), from the command line:
  *   npx tsx scripts/floats.ts status              every float and hub; exit code 1 when something needs the operator
  *   npx tsx scripts/floats.ts watch               the same every WATCH_SECONDS (default 300), printing when it changes
+ *   npx tsx scripts/floats.ts bot                 watch, and pay recipients a float owes as soon as it can (the pm2
+ *                                                 app sn-rh-floats). It never tops a float up: that stays a decision
+ *                                                 of the operator, printed as NEEDS YOU.
  *   npx tsx scripts/floats.ts topup <chain> <amount>          move cash from the operator's wallet into the float
  *   npx tsx scripts/floats.ts settle <chain> <address>...     pay recipients the float owed while it was short
  * A float needs the operator when it holds less than MIN_FLOAT (cash, default 5), owes recipients, or holds less
@@ -40,6 +43,7 @@ const routeAbi = parseAbi([
   'function owed(address) view returns (uint256)',
   'function owedTotal() view returns (uint256)',
   'function settle(address to)',
+  'event Queued(bytes32 indexed id, address indexed to, uint256 amount)',
 ]);
 const minFloat = process.env.MIN_FLOAT ?? '5';
 const minNative = Number(process.env.MIN_NATIVE ?? 0.001);
@@ -92,8 +96,69 @@ async function status(): Promise<{ lines: string[]; problems: string[] }> {
   return { lines, problems };
 }
 
+/**
+ * The bot's own step: who each float owes (Queued events, read forward from where the last pass stopped), and a
+ * `settle` for each one the float can now pay. Settling is open to anyone and pays only the recipient, so the bot
+ * needs no right over the float; its key pays the gas. A chain that fails is reported and tried again next pass.
+ */
+const known: Record<string, { next: bigint; to: Set<Address> }> = {};
+async function settleOwed(): Promise<string[]> {
+  const out: string[] = [];
+  const lookback = BigInt(process.env.LOOKBACK_BLOCKS ?? 200_000);
+  const chunk = BigInt(process.env.LOG_CHUNK ?? 5_000);
+  for (const [key, f] of Object.entries(floats)) {
+    try {
+      const { chain, rpc, pub } = clientOf(key);
+      const route = { address: f.route, abi: routeAbi } as const;
+      if ((await pub.readContract({ ...route, functionName: 'owedTotal' })) === 0n) continue;
+      const head = await pub.getBlockNumber();
+      const k = (known[key] ??= {
+        next: head > lookback && head - lookback > BigInt(f.block) ? head - lookback : BigInt(f.block),
+        to: new Set<Address>(),
+      });
+      while (k.next <= head) {
+        const toBlock = k.next + chunk - 1n < head ? k.next + chunk - 1n : head;
+        const logs = await pub.getContractEvents({ ...route, eventName: 'Queued', fromBlock: k.next, toBlock });
+        for (const l of logs) if (l.args.to) k.to.add(l.args.to);
+        k.next = toBlock + 1n;
+      }
+      for (const to of k.to) {
+        const owed = await pub.readContract({ ...route, functionName: 'owed', args: [to] });
+        if (owed === 0n) {
+          k.to.delete(to);
+          continue;
+        }
+        if ((await pub.readContract({ ...route, functionName: 'free' })) < owed) continue; // still short
+        const account = accountOf(process.env.KEY_FILE ?? '.keys/deployer.json');
+        const wallet = createWalletClient({ account, chain, transport: http(rpc) });
+        const hash = await wallet.writeContract({ ...route, functionName: 'settle', args: [to] });
+        const r = await pub.waitForTransactionReceipt({ hash });
+        out.push(`${key}: ${r.status === 'success' ? 'paid' : 'FAILED to pay'} ${to} what the float owed (${hash})`);
+        if (r.status === 'success') k.to.delete(to);
+      }
+    } catch (e) {
+      out.push(`${key}: could not settle this pass: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
+  return out;
+}
+
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === 'status' || cmd === 'watch') {
+if (cmd === 'bot') {
+  let last = '';
+  for (;;) {
+    try {
+      for (const line of await settleOwed()) console.log(`${new Date().toISOString()} ${line}`);
+      const s = await status();
+      const text = [...s.lines, ...s.problems.map((p) => `NEEDS YOU: ${p}`)].join('\n');
+      if (text !== last) console.log(`${new Date().toISOString()}\n${text}`);
+      last = text;
+    } catch (e) {
+      console.log(`${new Date().toISOString()} pass failed: ${(e as Error).message.split('\n')[0]}`);
+    }
+    await new Promise((r) => setTimeout(r, Number(process.env.WATCH_SECONDS ?? 300) * 1000));
+  }
+} else if (cmd === 'status' || cmd === 'watch') {
   let last = '';
   for (;;) {
     const s = await status();
@@ -132,5 +197,5 @@ if (cmd === 'status' || cmd === 'watch') {
     }
   }
 } else {
-  console.log('commands: status | watch | topup <chain> <amount> | settle <chain> <address>...');
+  console.log('commands: status | watch | bot | topup <chain> <amount> | settle <chain> <address>...');
 }

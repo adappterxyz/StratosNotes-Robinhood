@@ -439,6 +439,31 @@ if (cmd === 'addresses') {
     [me],
     `claim sent for note ${args[0]}, asset ${args[1]}${args[2] ? `, to ${args[2]} at home` : ', paid on Solana'}`,
   );
+} else if (cmd === 'cancel') {
+  // cancel <nonce>: the subscription's number (printed by `subscribe`). The hub's answer refunds it, or gives the units.
+  const me = payer();
+  const s = await readState();
+  const maxFee = BigInt(process.env.MAX_FEE ?? 100_000_000);
+  await send(
+    [
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
+      new TransactionInstruction({
+        programId: ACCESS,
+        keys: [
+          ro(state),
+          rw(subOf(BigInt(args[0]))),
+          rw(sender),
+          { pubkey: me.publicKey, isSigner: true, isWritable: true },
+          ro(s.router),
+          ro(SystemProgram.programId),
+          ...(await routerAccounts(sender, s.homeSelector)),
+        ],
+        data: Buffer.concat([disc('cancel'), u64le(maxFee)]),
+      }),
+    ],
+    [me],
+    `asked the hub to cancel subscription ${args[0]}`,
+  );
 } else if (cmd === 'position') {
   const pid = pidBytes(args[0]);
   const holder = args[1] ? new PublicKey(args[1]) : payer().publicKey;
@@ -446,6 +471,6 @@ if (cmd === 'addresses') {
   console.log(`${holder.toBase58()} holds ${acc ? acc.data.readBigUInt64LE(72) : 0n} unit(s) of note ${args[0]}`);
 } else {
   console.log(
-    'commands: addresses | init <gateway> | set-home <gateway> | state | inbox | apply [index] [--loop] | subscribe <pid> <units> | claim <pid> <asset> [home] | position <pid> [wallet]',
+    'commands: addresses | init <gateway> | set-home <gateway> | state | inbox | apply [index] [--loop] | subscribe <pid> <units> | claim <pid> <asset> [home] | cancel <subscription number> | position <pid> [wallet]',
   );
 }

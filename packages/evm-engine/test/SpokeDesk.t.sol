@@ -5,6 +5,7 @@ import {console2} from "forge-std/Test.sol";
 import {NoteHubBase} from "./NoteHub.t.sol";
 import {RawRouter} from "./GatewayV3.t.sol";
 import {MockERC20, FreezableERC20} from "./mocks/MockERC20.sol";
+import {NoteHub} from "../src/crosschain/v3/NoteHub.sol";
 import {SpokeDesk} from "../src/crosschain/v3/SpokeDesk.sol";
 import {FloatRoute} from "../src/crosschain/v3/FloatRoute.sol";
 import {HubMessages as H} from "../src/crosschain/v3/HubMessages.sol";
@@ -135,7 +136,7 @@ contract SpokeDeskTest is NoteHubBase {
         assertEq(desk.unitsOf(pid, alice), uA);
         assertEq(desk.unitsOf(pid, bob), uB);
         assertEq(desk.raised(pid), units * spokePrice);
-        (uint8 status,,,,) = desk.subs(idB);
+        (uint8 status,,,,,) = desk.subs(idB);
         assertEq(status, desk.CONFIRMED());
 
         // The issuer claims what the spoke raised, there.
@@ -214,7 +215,7 @@ contract SpokeDeskTest is NoteHubBase {
         assertEq(usdt.balanceOf(alice) - after_, 20e18);
         assertEq(desk.unitsOf(7, alice), 0);
         assertEq(desk.raised(7), 0);
-        (uint8 status,,,,) = desk.subs(id);
+        (uint8 status,,,,,) = desk.subs(id);
         assertEq(status, desk.REFUSED());
         _fromHome(H.encode(H.CONFIRMED, id, _b32(alice), 7, 10, 0, 0)); // a later answer for the same id is ignored
         assertEq(desk.unitsOf(7, alice), 0);
@@ -233,6 +234,127 @@ contract SpokeDeskTest is NoteHubBase {
         assertEq(usdt.balanceOf(alice) - after_, 4e18);
         (,,, uint64 taken) = desk.offers(7);
         assertEq(taken, 4);
+    }
+
+    // -----------------------------------------------------------------------------------------------------
+    // A subscription home does not answer
+    // -----------------------------------------------------------------------------------------------------
+
+    /// The first fixture that sells whole units, opened on the spoke; funded with float or not.
+    function _opened(bool funded) internal returns (uint256 pid, uint256 units, uint256 spokePrice) {
+        for (uint256 i = 0; i < fixtures.length; i++) {
+            Fixture memory f = _fixture(i);
+            uint256 price;
+            (units, price) = _terms(f);
+            if (units == 0) continue;
+            address issuer;
+            (pid, issuer, spokePrice) = _openOnSpoke(f, i, price, units);
+            if (funded) _fund(pid, issuer, units * price, true);
+            return (pid, units, spokePrice);
+        }
+        revert("no fixture");
+    }
+
+    function _answer() internal {
+        uint256 at = router.count();
+        assertEq(hub.flush{value: FEE}(5), 1, "one answer queued");
+        _carry(at, HOME, address(gateway));
+    }
+
+    function test_cancelWaitsAndNeedsAPendingSubscription() public {
+        _offer(7, 2e18, 10);
+        vm.prank(alice);
+        bytes32 id = desk.subscribe{value: FEE}(7, 3);
+        vm.expectRevert(abi.encodeWithSelector(SpokeDesk.TooEarly.selector, block.timestamp + 1 hours));
+        desk.cancel{value: FEE}(id);
+        vm.expectRevert(SpokeDesk.NotPending.selector);
+        desk.cancel{value: FEE}(keccak256("never made"));
+        skip(1 hours);
+        vm.deal(bob, 1 ether);
+        vm.prank(bob); // anyone may ask; the fee excess comes back to the caller
+        desk.cancel{value: 3 * FEE}(id);
+        assertEq(bob.balance, 1 ether - FEE);
+        vm.expectRevert(abi.encodeWithSelector(SpokeDesk.TooEarly.selector, block.timestamp + 1 hours));
+        desk.cancel{value: FEE}(id); // asked again only after another wait
+        _fromHome(H.encode(H.CONFIRMED, id, _b32(alice), 7, 0, 0, 0));
+        skip(1 hours);
+        vm.expectRevert(SpokeDesk.NotPending.selector);
+        desk.cancel{value: FEE}(id);
+        vm.prank(alice);
+        vm.expectRevert();
+        desk.setCancelAfter(1 days);
+        vm.startPrank(admin);
+        vm.expectRevert(SpokeDesk.BadInputs.selector);
+        desk.setCancelAfter(5 minutes);
+        desk.setCancelAfter(1 days);
+        vm.stopPrank();
+        assertEq(desk.cancelAfter(), 1 days);
+    }
+
+    function test_aSubscriptionThatNeverArrivedIsRefundedAndRefusedIfItComesLate() public {
+        (uint256 pid, uint256 units,) = _opened(true);
+        uint256 before = usdt.balanceOf(alice);
+        vm.prank(alice);
+        bytes32 id = desk.subscribe{value: FEE}(pid, uint64(units));
+        assertEq(desk.subsOf(alice).length, 1);
+        assertEq(desk.subsOf(alice)[0], id);
+        uint256 lost = router.count() - 1; // SUBSCRIBED is not carried home
+        skip(1 hours);
+        vm.prank(alice);
+        desk.cancel{value: FEE}(id);
+        _toHome();
+        assertEq(_status(id), hub.REFUSED());
+        _answer();
+        assertEq(usdt.balanceOf(alice), before, "refunded in full");
+        assertEq(desk.unitsOf(pid, alice), 0);
+        assertEq(desk.raised(pid), 0);
+        (,,, uint64 taken) = desk.offers(pid);
+        assertEq(taken, 0, "the cap is free again");
+        // The lost message turns up after all: home has refused that id, nothing is issued.
+        _carry(lost, SPOKE, address(desk));
+        assertEq(_status(id), hub.REFUSED());
+        assertEq(hub.unitsOf(hub.holderKey(pid, SPOKE, _b32(alice))), 0);
+        (uint256 pending,,,,) = hub.replyQueue();
+        assertEq(pending, 0, "and nothing more is answered");
+    }
+
+    function test_cancelAfterTheUnitsWereIssuedRecordsThemInsteadOfRefunding() public {
+        (uint256 pid, uint256 units, uint256 spokePrice) = _opened(true);
+        vm.prank(alice);
+        bytes32 id = desk.subscribe{value: FEE}(pid, uint64(units));
+        _toHome();
+        assertEq(_status(id), hub.CONFIRMED());
+        assertEq(hub.flush{value: FEE}(5), 1); // the answer is sent and never carried to the spoke
+        uint256 paid = usdt.balanceOf(alice);
+        skip(1 hours);
+        vm.prank(alice);
+        desk.cancel{value: FEE}(id);
+        _toHome();
+        assertEq(_status(id), hub.CONFIRMED(), "issued units stay issued");
+        _answer();
+        assertEq(desk.unitsOf(pid, alice), units);
+        assertEq(desk.raised(pid), units * spokePrice);
+        assertEq(usdt.balanceOf(alice), paid, "no refund");
+        assertEq(hub.unitsOf(hub.holderKey(pid, SPOKE, _b32(alice))), units);
+    }
+
+    function test_cancelRefusesASubscriptionStillWaitingForFloat() public {
+        (uint256 pid, uint256 units,) = _opened(false);
+        uint256 before = usdt.balanceOf(alice);
+        vm.prank(alice);
+        bytes32 id = desk.subscribe{value: FEE}(pid, uint64(units));
+        _toHome();
+        assertEq(_status(id), hub.WAITING());
+        skip(1 hours);
+        vm.prank(alice);
+        desk.cancel{value: FEE}(id);
+        _toHome();
+        assertEq(_status(id), hub.REFUSED());
+        vm.expectRevert(NoteHub.NotWaiting.selector);
+        hub.retry(id);
+        _answer();
+        assertEq(usdt.balanceOf(alice), before);
+        assertEq(desk.unitsOf(pid, alice), 0);
     }
 
     function test_subscribeNeedsAnOpenOffer() public {

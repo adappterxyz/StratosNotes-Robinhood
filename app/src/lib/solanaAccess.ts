@@ -10,6 +10,7 @@ import {
   ACCESS_POSITION_SIZE,
   ACCESS_SUB_HOLDER_OFFSET,
   ACCESS_SUB_SIZE,
+  ACCESS_SUB_SIZE_V1,
   accessNonceOf,
   accessPidBytes,
   decodeAccessInbox,
@@ -43,6 +44,7 @@ import {
 /** Anchor discriminators: sha256("global:<name>"), first 8 bytes. */
 const SUBSCRIBE = [254, 28, 191, 138, 156, 179, 183, 53];
 const CLAIM = [62, 198, 214, 193, 213, 159, 108, 210];
+const CANCEL = [232, 219, 223, 41, 219, 236, 220, 190];
 const APPLY_OPEN = [228, 11, 15, 125, 20, 158, 231, 90];
 const APPLY_CONFIRMED = [247, 158, 43, 176, 137, 99, 102, 53];
 const APPLY_PROCEEDS = [148, 185, 78, 103, 228, 136, 175, 47];
@@ -105,10 +107,12 @@ export async function accessHoldings(
   const program = new w.PublicKey(cfg.program);
   const of = (dataSize: number, offset: number) =>
     conn.getProgramAccounts(program, { filters: [{ dataSize }, { memcmp: { offset, bytes: owner } }] });
-  const [pos, subs] = await Promise.all([
+  const [pos, subsNow, subsV1] = await Promise.all([
     of(ACCESS_POSITION_SIZE, ACCESS_POSITION_HOLDER_OFFSET),
     of(ACCESS_SUB_SIZE, ACCESS_SUB_HOLDER_OFFSET),
+    of(ACCESS_SUB_SIZE_V1, ACCESS_SUB_HOLDER_OFFSET),
   ]);
+  const subs = [...subsNow, ...subsV1];
   return {
     positions: pos.flatMap((a) => decodeAccessPosition(a.account.data) ?? []).filter((p) => p.units > 0n),
     subs: subs
@@ -216,6 +220,37 @@ export async function claimFromSolana(
         ...(await routerAccounts(w, conn, k.router, k.sender, BigInt(cfg.homeSelector))),
       ],
       data: cat(CLAIM, accessPidBytes(pid), [asset], to, u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
+    }),
+  ]);
+}
+
+/**
+ * Ask the note's chain to cancel a subscription it has not answered for ACCESS_CANCEL_AFTER. Its answer refunds the
+ * wallet, or gives the units if they were issued after all.
+ */
+export async function cancelFromSolana(
+  cfg: ServedSolanaAccess,
+  wallet: SolanaProvider,
+  sub: AccessSub,
+): Promise<string> {
+  if (!wallet.publicKey) throw new Error('Connect a Solana wallet first.');
+  const { w, conn } = await connOf(cfg.rpc);
+  const k = keys(w, cfg);
+  const me = new w.PublicKey(wallet.publicKey.toBase58());
+  return signAndSend(w, conn, wallet, [
+    w.ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
+    new w.TransactionInstruction({
+      programId: k.program,
+      keys: [
+        ro(k.state),
+        rw(k.sub(accessNonceOf(sub.id))),
+        rw(k.sender),
+        signer(me),
+        ro(k.router),
+        ro(w.SystemProgram.programId),
+        ...(await routerAccounts(w, conn, k.router, k.sender, BigInt(cfg.homeSelector))),
+      ],
+      data: cat(CANCEL, u64le(MAX_ACCESS_FEE_LAMPORTS)) as never,
     }),
   ]);
 }

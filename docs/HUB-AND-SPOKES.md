@@ -150,8 +150,12 @@ of the TSLAx receipts like any holder's, and it parked at the gateway under the 
 
 - **Selling collateral for cash at the claim.** A default pays holders the collateral itself (below); a holder who
   wants cash sells it themselves.
-- **A message that never comes back.** A subscription's money waits on the spoke for the hub's answer; the hub's
-  answers are sent by anyone who pays their fee. There is no timeout that refunds without an answer.
+- **A refund with no answer at all.** A subscription's money waits on the spoke for the hub's answer. After an
+  hour without one, anyone can send CANCEL from the spoke (`SpokeDesk.cancel`, `notes_access::cancel`): the hub
+  refuses the subscription unless its units are already issued, also one it never received, and sends its answer,
+  again if it was sent before. That answer refunds the investor or records the units. The spoke never refunds by
+  itself: only the hub knows whether the units exist, and a refund for issued units would be paid by the sponsor.
+  So a refund still needs the note's chain and CCIP to answer; if neither ever does, the money stays on the spoke.
 - **The platform fee** is taken from proceeds; with proceeds on several chains it is taken on each.
 - **Fixed costs of small claims.** A conversion has a minimum cost; a small coupon may not be worth claiming alone.
   Claims add up, so a holder can wait and claim several payments at once.

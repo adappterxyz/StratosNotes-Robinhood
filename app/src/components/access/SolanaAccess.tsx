@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, ExternalLink, Globe, XCircle } from 'lucide-react';
 import { erc20Abi, formatUnits, parseAbi, parseUnits } from 'viem';
 import {
+  ACCESS_CANCEL_AFTER,
   accessClaimNet,
   accessHolder,
   accessOwed,
@@ -31,6 +32,7 @@ import {
   accessNote,
   accessTxLink,
   applyOnSolana,
+  cancelFromSolana,
   claimFromSolana,
   subscribeFromSolana,
 } from '../../lib/solanaAccess';
@@ -361,6 +363,15 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
         link: accessTxLink(cfg, sig),
       };
     });
+  const cancel = (s: AccessSub) =>
+    act(`cancel-${s.id}`, async () => {
+      if (!sol.provider) throw new Error('Connect a Solana wallet first.');
+      const sig = await cancelFromSolana(cfg, sol.provider, s);
+      return {
+        text: `Asked ${homeName} to cancel. Its answer arrives in about an hour: the money comes back to this wallet, unless the units were issued in the meantime, and they then show here instead.`,
+        link: accessTxLink(cfg, sig),
+      };
+    });
   const claimInKind = (item: InKind, to: string | undefined, where: string) =>
     act(`claim-${item.asset}`, async () => {
       if (!sol.provider) throw new Error('Connect a Solana wallet first.');
@@ -442,6 +453,18 @@ export function BuyFromSolana({ homeKey, pid, homeName }: { homeKey: string; pid
                     {answer.amount > 0n ? 'confirmed' : 'not issued'}, arriving within a couple of minutes{' '}
                     <button className="btn sm" onClick={() => receive(answer)} disabled={!!state.busy || !sol.provider}>
                       {answer.amount > 0n ? 'Receive units now' : 'Receive refund now'}
+                    </button>
+                  </>
+                ) : s.askedAt > 0 && now >= s.askedAt + ACCESS_CANCEL_AFTER ? (
+                  <>
+                    {homeName} has not answered in time.{' '}
+                    <button
+                      className="btn sm"
+                      onClick={() => cancel(s)}
+                      disabled={!!state.busy || !sol.provider}
+                      data-solana-cancel={s.id}
+                    >
+                      Ask for the {cashText(cfg, s.cash)} back
                     </button>
                   </>
                 ) : (

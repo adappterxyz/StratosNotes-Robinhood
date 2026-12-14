@@ -203,6 +203,24 @@ impl Env {
         }
     }
 
+    fn cancel_ix(&self, sub: &Pubkey, payer: &Pubkey) -> Instruction {
+        let mut accounts = notes_access::accounts::Cancel {
+            state: self.state,
+            sub: *sub,
+            ccip_sender: self.sender,
+            user: *payer,
+            router: mock_ccip::ID,
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None);
+        self.router_accounts(&mut accounts, true);
+        Instruction {
+            program_id: notes_access::ID,
+            accounts,
+            data: notes_access::instruction::Cancel { max_fee: MAX_FEE }.data(),
+        }
+    }
+
     /// Deliver a message to the program as the off-ramp for `source` would.
     fn execute_ix(&mut self, source: u64, sender: Vec<u8>, data: Vec<u8>) -> Instruction {
         self.delivered += 1;
@@ -737,4 +755,40 @@ fn a_full_inbox_reuses_applied_slots() {
     env.ok(&[ix], &[&u]);
     let note: Note = env.account(&env.note());
     assert_eq!(note.cap, 500);
+}
+
+#[test]
+fn an_unanswered_subscription_can_ask_the_hub_to_cancel() {
+    let mut env = opened();
+    let u = env.user.insecure_clone();
+    let o = env.owner.insecure_clone();
+    let ix = env.subscribe_ix(&u.pubkey(), 30, MAX_FEE, false, true);
+    env.ok(&[ix], &[&u]);
+    let sub: Sub = env.account(&env.sub(1));
+    assert_eq!((sub.status, sub.asked_at), (SUB_PENDING, NOW));
+
+    // Not before the answer has had its time; then anyone may ask, and again only after another wait.
+    let ix = env.cancel_ix(&env.sub(1), &o.pubkey());
+    env.fails(&[ix], &[&o], "TooEarly");
+    env.set_time(NOW + notes_access::CANCEL_AFTER);
+    let ix = env.cancel_ix(&env.sub(1), &o.pubkey());
+    env.ok(&[ix], &[&o]);
+    let out: mock_ccip::Outbox = env.account(&env.outbox);
+    let m = notes_access::decode_message(&out.data).unwrap();
+    assert_eq!(m.kind, notes_access::KIND_CANCEL);
+    assert_eq!(m.id, notes_access::make_id(b"sub", 1));
+    assert_eq!(m.account, u.pubkey().to_bytes());
+    assert_eq!(m.pid, pid());
+    assert_eq!(m.amount, 30);
+    let ix = env.cancel_ix(&env.sub(1), &u.pubkey());
+    env.fails(&[ix], &[&u], "TooEarly");
+
+    // The hub's answer (zero units) refunds the wallet; after it there is nothing left to cancel.
+    env.deliver(confirmed(&notes_access::make_id(b"sub", 1), &u.pubkey(), 0));
+    let ix = env.apply_confirmed_ix(1, &env.sub(1), &u.pubkey(), &o.pubkey());
+    env.ok(&[ix], &[&o]);
+    assert_eq!(env.tokens_of(&u.pubkey()), 100_000 * USDC, "refunded in full");
+    env.set_time(NOW + 3 * notes_access::CANCEL_AFTER);
+    let ix = env.cancel_ix(&env.sub(1), &u.pubkey());
+    env.fails(&[ix], &[&u], "NotPending");
 }

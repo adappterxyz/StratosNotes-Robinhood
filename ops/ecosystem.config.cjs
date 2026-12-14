@@ -97,9 +97,30 @@ const solanaFaucet =
       }]
     : [];
 
+// The floats that pay claims across the EVM chains (scripts/floats.ts bot): prints every float's and hub's balance when
+// it changes, with a NEEDS YOU line when one runs low, and pays recipients a float owed while it was short. It never
+// tops a float up. Started only when a float is deployed.
+const floatsBot = fs.existsSync(path.join(root, 'deployments/floats.json'))
+  ? [{
+      name: 'sn-rh-floats',
+      cwd: root,
+      script: 'npx',
+      args: 'tsx scripts/floats.ts bot',
+      env: {
+        KEY_FILE: '.keys/deployer.json',
+        WATCH_SECONDS: '300',
+        ...Object.fromEntries(
+          Object.entries(RPCS).map(([chain, [rpc]]) => [`RPC_${chain.toUpperCase().replace(/-/g, '_')}`, rpc]),
+        ),
+      },
+      restart_delay: 10000,
+    }]
+  : [];
+
 module.exports = {
   apps: [
     ...issuerBots,
+    ...floatsBot,
     ...solanaSettler,
     ...solanaAccess,
     ...solanaFaucet,

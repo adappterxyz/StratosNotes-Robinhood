@@ -7,6 +7,9 @@
  *                                                     ask home for what the note owes you in an asset (default 1,
  *                                                     the cash): paid here from the float, less the route's fee,
  *                                                     or unconverted to a home-chain address
+ *   npx tsx scripts/desk.ts pending                   your subscriptions home has not answered yet
+ *   npx tsx scripts/desk.ts cancel <id>               ask home to refuse one it has not answered for an hour: its
+ *                                                     answer refunds you, or records the units if they exist
  *   npx tsx scripts/desk.ts collect                   a refund the token refused at the time
  *   npx tsx scripts/desk.ts settle [address]          a payout the float could not cover at the time
  * KEY_FILE (default .keys/investor1.json) is the investor's key, never printed. RPC overrides the spoke's.
@@ -52,6 +55,10 @@ const deskAbi = parseAbi([
   'function subscribe(uint256 pid, uint64 units) payable returns (bytes32)',
   'function claim(uint256 pid, uint256 asset, bytes32 homeDest) payable returns (bytes32)',
   'function collect()',
+  'function subsOf(address investor) view returns (bytes32[])',
+  'function subs(bytes32 id) view returns (uint8 status, uint64 units, uint128 price, address investor, uint64 askedAt, uint256 pid)',
+  'function cancelAfter() view returns (uint32)',
+  'function cancel(bytes32 id) payable returns (bytes32)',
 ]);
 const routeAbi = parseAbi([
   'function free() view returns (uint256)',
@@ -126,12 +133,35 @@ if (cmd === 'status') {
     `claimed asset ${asset} of note ${pid}${args[2] ? ` to ${args[2]} at home` : ' here'}`,
   );
   console.log(`CCIP: https://ccip.chain.link/tx/${hash}`);
+} else if (cmd === 'pending') {
+  const [ids, wait] = await Promise.all([
+    pub.readContract({ ...desk, functionName: 'subsOf', args: [account.address] }),
+    pub.readContract({ ...desk, functionName: 'cancelAfter' }),
+  ]);
+  let any = false;
+  for (const id of ids) {
+    const [status, units, price, , askedAt, p] = await pub.readContract({ ...desk, functionName: 'subs', args: [id] });
+    if (status !== 1) continue;
+    any = true;
+    const from = new Date((Number(askedAt) + wait) * 1000).toISOString();
+    console.log(
+      `${id}: ${units} unit(s) of note ${p}, ${cash(BigInt(units) * price)} paid; can be cancelled from ${from}`,
+    );
+  }
+  if (!any) console.log('nothing waiting for an answer');
+} else if (cmd === 'cancel' && /^0x[0-9a-fA-F]{64}$/.test(args[0] ?? '')) {
+  const fee = await pub.readContract({ ...desk, functionName: 'quoteSend' });
+  const hash = await send(
+    { ...desk, functionName: 'cancel', args: [args[0] as Hex], value: (fee * 12n) / 10n },
+    `asked home to cancel ${args[0]}`,
+  );
+  console.log(`CCIP: https://ccip.chain.link/tx/${hash}`);
 } else if (cmd === 'collect') {
   await send({ ...desk, functionName: 'collect' }, 'collected');
 } else if (cmd === 'settle') {
   await send({ ...route, functionName: 'settle', args: [(args[0] ?? account.address) as Address] }, 'settled');
 } else {
   console.log(
-    'commands: status [pid] | subscribe <pid> <units> | claim <pid> [asset] [home address] | collect | settle [address]',
+    'commands: status [pid] | subscribe <pid> <units> | claim <pid> [asset] [home address] | pending | cancel <id> | collect | settle [address]',
   );
 }

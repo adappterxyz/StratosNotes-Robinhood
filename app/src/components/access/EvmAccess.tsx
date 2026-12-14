@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ExternalLink, Globe } from 'lucide-react';
 import { erc20Abi, formatEther, formatUnits, pad, parseAbi, parseUnits } from 'viem';
-import { accessOwed, NOTE_HUB_ABI } from '@sn/core';
+import { accessOwed, accessReleasable, NOTE_HUB_ABI, solanaToBytes32, XC_CHAINS } from '@sn/core';
 import { useAddress, useChains, useSigner, cashSymbol } from '../../lib/chains';
 import { errText, fmtMoney, short } from '../../lib/format';
 import { evmHome, type EvmHome, type EvmSpoke } from '../../lib/evmSpokes';
@@ -20,10 +20,21 @@ const deskAbi = parseAbi([
   'function quoteSend() view returns (uint256)',
   'function subscribe(uint256 pid, uint64 units) payable returns (bytes32)',
   'function claim(uint256 pid, uint256 asset, bytes32 homeDest) payable returns (bytes32)',
+  'function subsOf(address investor) view returns (bytes32[])',
+  'function subs(bytes32 id) view returns (uint8 status, uint64 units, uint128 price, address investor, uint64 askedAt, uint256 pid)',
+  'function cancelAfter() view returns (uint32)',
+  'function cancel(bytes32 id) payable returns (bytes32)',
 ]);
+/** SpokeDesk.PENDING: paid for, and the note's chain has not answered yet. */
+const PENDING = 1;
 const engineLedgerAbi = parseAbi([
   'function balanceOf(uint256 pid, address owner, uint256 asset) view returns (int256)',
+  'function assetTokenOf(uint256 pid, uint256 asset) view returns (address)',
 ]);
+const receiptAbi = parseAbi(['function remoteChainSelector() view returns (uint64)']);
+/** The engine's assets per note: 0 the note, 1 its cash, then deliveries and collateral. */
+const MAX_ASSETS = 8;
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const quoteAbi = parseAbi(['function quoteHubSend(uint64 chainSelector, bytes data) view returns (uint256)']);
 /** Any hub message, for a fee quote: they are all 224 bytes. */
 const ANY_MESSAGE = `0x${'00'.repeat(31)}10${'00'.repeat(192)}` as const;
@@ -101,6 +112,149 @@ function useOffers(home: EvmHome | undefined, pid: bigint, address: string | nul
   }, [home, pid, address, tick, byKey]);
 }
 
+/** A token the note owes a holder other than cash: the stock of a physical delivery, or collateral after a default. */
+type InKind = {
+  asset: number;
+  symbol: string;
+  decimals: number;
+  owed: bigint;
+  /** A collateral receipt: the CCIP selector of the chain its token is locked on (null: a token of the home chain). */
+  lockedOn: bigint | null;
+};
+
+/**
+ * What the hub owes a wallet on a spoke in every asset but cash. A token never crosses to the investor's chain: one
+ * of the home chain is paid there, and collateral locked on another chain is released where it is locked.
+ */
+function useInKind(home: EvmHome, spoke: EvmSpoke, pid: bigint, address: string | null, units: bigint, tick: number) {
+  const { byKey } = useChains();
+  const homeChain = byKey[home.chain];
+  return usePolled(async () => {
+    if (!homeChain || !address || units === 0n) return undefined;
+    const engine = homeChain.cfg.engine as `0x${string}`;
+    const holder = pad(address as `0x${string}`, { size: 32 });
+    const read = homeChain.client.readContract;
+    const note = await read({ address: home.hub, abi: hubAbi, functionName: 'notes', args: [pid] });
+    const out: InKind[] = [];
+    for (let asset = 0; asset < MAX_ASSETS; asset++) {
+      if (asset === note[2] || asset === note[3]) continue;
+      const token = await read({
+        address: engine,
+        abi: engineLedgerAbi,
+        functionName: 'assetTokenOf',
+        args: [pid, BigInt(asset)],
+      }).catch(() => null);
+      if (!token || ZERO.test(token)) continue;
+      const [owed, ledger, symbol, decimals, lockedOn, held] = await Promise.all([
+        read({
+          address: home.hub,
+          abi: hubAbi,
+          functionName: 'owed',
+          args: [pid, spoke.selector, holder, BigInt(asset)],
+        }),
+        read({
+          address: engine,
+          abi: engineLedgerAbi,
+          functionName: 'balanceOf',
+          args: [pid, home.hub, BigInt(asset)],
+        }),
+        read({ address: token, abi: erc20Abi, functionName: 'symbol' }),
+        read({ address: token, abi: erc20Abi, functionName: 'decimals' }),
+        // Only a collateral receipt answers this.
+        read({ address: token, abi: receiptAbi, functionName: 'remoteChainSelector' }).catch(() => null),
+        read({ address: home.hub, abi: hubAbi, functionName: 'heldInKind', args: [pid, BigInt(asset)] }).catch(
+          () => 0n,
+        ),
+      ]);
+      const total = accessOwed({
+        owed,
+        ledger,
+        decimals,
+        units,
+        hubUnits: BigInt(note[8]),
+        receipt: lockedOn !== null,
+        held,
+      });
+      if (total > 0n) out.push({ asset, symbol, decimals, owed: total, lockedOn });
+    }
+    return out;
+  }, [homeChain, home, spoke, pid, address, units, tick]);
+}
+
+/** One token owed in kind: where it is held, and the address there that receives it (this wallet's by default). */
+function InKindClaim({
+  item,
+  spoke,
+  homeName,
+  wallet,
+  busy,
+  onClaim,
+}: {
+  item: InKind;
+  spoke: EvmSpoke;
+  homeName: string;
+  wallet: string;
+  busy: boolean;
+  onClaim: (item: InKind, dest: `0x${string}`, where: string) => void;
+}) {
+  const { byKey } = useChains();
+  const [addr, setAddr] = useState('');
+  const xc = item.lockedOn === null ? null : Object.values(XC_CHAINS).find((c) => BigInt(c.selector) === item.lockedOn);
+  // An EVM wallet has the same address on every EVM chain; collateral locked anywhere else (Solana) needs one named.
+  const evm = item.lockedOn === null || !!xc;
+  const here = item.lockedOn !== null && item.lockedOn === spoke.selector;
+  const there = item.lockedOn === null ? homeName : xc ? (byKey[xc.chain]?.cfg.name ?? xc.chain) : 'Solana';
+  const pays = item.lockedOn === null ? item.owed : accessReleasable(item.owed, item.decimals);
+  const amount = `${formatUnits(pays, item.decimals)} ${item.symbol.replace(/\.[a-z]+$/, '')}`;
+  const valid = evm ? ADDRESS.test(addr) : SOLANA_ADDRESS.test(addr);
+  const send = (to: string) =>
+    onClaim(item, evm ? pad(to as `0x${string}`, { size: 32 }) : solanaToBytes32(to), `${short(to)} on ${there}`);
+  return (
+    <div className="stack" data-evm-in-kind={item.asset}>
+      <div className="youpay">
+        <div>
+          <span className="label">Owed in kind</span>
+          <span className="v">{amount}</span>
+        </div>
+        <div>
+          <span className="label">Held on</span>
+          <span className="v">{there}</span>
+        </div>
+      </div>
+      {pays === 0n ? (
+        <p className="xs muted m-0">Too small to pay out yet.</p>
+      ) : (
+        <>
+          {evm && (
+            <button className="btn primary" onClick={() => send(wallet)} disabled={busy}>
+              Receive {amount} at {short(wallet)} on {there}
+            </button>
+          )}
+          <p className="xs muted m-0">
+            {item.lockedOn === null
+              ? `This token lives on ${there} and is paid there, with no fee.`
+              : here
+                ? `This token is locked on ${there} and is released there, with no fee.`
+                : `This token is locked on ${there} and is released there, with no fee. It does not move to another chain.`}{' '}
+            {evm ? `Or name another address on ${there}:` : `Name the Solana address that receives it:`}
+          </p>
+          <div className="row gap-8 flex-wrap">
+            <input
+              aria-label={`An address on ${there}`}
+              placeholder={evm ? '0x…' : 'A Solana address'}
+              value={addr}
+              onChange={(e) => setAddr(e.target.value.trim())}
+            />
+            <button className="btn" onClick={() => send(addr)} disabled={busy || !valid}>
+              Send {amount} there
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** One desk: buy there, and claim there what the note has paid. */
 function DeskPanel({
   home,
@@ -169,6 +323,32 @@ function DeskPanel({
       hubUnits: BigInt(note[8]),
     });
   }, [homeChain, home, spoke, pid, address, offer.mine, tick]);
+
+  const inKind = useInKind(home, spoke, pid, address, offer.mine, tick);
+  // Subscriptions of this wallet the note's chain has not answered. A desk from before refunds has no such list.
+  const waiting = usePolled(async () => {
+    if (!address) return undefined;
+    const desk = { address: spoke.desk, abi: deskAbi } as const;
+    const ids = await there.client
+      .readContract({ ...desk, functionName: 'subsOf', args: [address as `0x${string}`] })
+      .catch(() => [] as readonly `0x${string}`[]);
+    if (!ids.length) return [];
+    const wait = await there.client.readContract({ ...desk, functionName: 'cancelAfter' });
+    const subs = await Promise.all(
+      ids.map(async (id) => {
+        const s = await there.client.readContract({ ...desk, functionName: 'subs', args: [id] });
+        return {
+          id,
+          status: s[0],
+          units: BigInt(s[1]),
+          paid: BigInt(s[1]) * s[2],
+          from: Number(s[4]) + wait,
+          pid: s[5],
+        };
+      }),
+    );
+    return subs.filter((s) => s.status === PENDING && s.pid === pid);
+  }, [there, spoke, pid, address, tick]);
 
   const now = Math.floor(Date.now() / 1000);
   const left = offer.closesAt > now && offer.cap > offer.taken ? offer.cap - offer.taken : 0n;
@@ -242,6 +422,36 @@ function DeskPanel({
         link: ccip(hash),
       };
     });
+  const cancel = (id: `0x${string}`) =>
+    act(`cancel-${id}`, async () => {
+      if (!wallet) throw new Error('Connect a wallet first.');
+      const hash = await write({
+        address: spoke.desk,
+        abi: deskAbi,
+        functionName: 'cancel',
+        args: [id],
+        value: wallet.fee,
+      });
+      return {
+        text: `Asked ${homeName} to cancel. Its answer arrives in 20 to 40 minutes: the money comes back to this wallet, unless the units were issued in the meantime, and they then show here instead.`,
+        link: ccip(hash),
+      };
+    });
+  const claimInKind = (item: InKind, dest: `0x${string}`, where: string) =>
+    act(`claim-${item.asset}`, async () => {
+      if (!wallet) throw new Error('Connect a wallet first.');
+      const hash = await write({
+        address: spoke.desk,
+        abi: deskAbi,
+        functionName: 'claim',
+        args: [pid, BigInt(item.asset), dest],
+        value: wallet.fee,
+      });
+      return {
+        text: `Claim sent. ${item.symbol.replace(/\.[a-z]+$/, '')} is paid to ${where} once ${homeName} has the message: 20 to 40 minutes, longer when it is released on a third chain.`,
+        link: ccip(hash),
+      };
+    });
 
   return (
     <div className="stack" data-evm-desk={spoke.chain}>
@@ -300,6 +510,35 @@ function DeskPanel({
           </p>
         </>
       )}
+      {(waiting ?? []).map((s) => (
+        <div className="stack" key={s.id} data-evm-waiting={s.id}>
+          <p className="xs m-0">
+            <strong>{s.units.toString()} units</strong> paid for with {money(s.paid)}: waiting for {homeName} to
+            confirm.
+          </p>
+          {now >= s.from ? (
+            <>
+              <button
+                className="btn"
+                onClick={() => cancel(s.id)}
+                disabled={!!state.busy || shortOfFee}
+                data-evm-cancel={s.id}
+              >
+                {state.busy === `cancel-${s.id}` ? 'Confirm in your wallet…' : `Ask for the ${money(s.paid)} back`}
+              </button>
+              <p className="xs muted m-0">
+                {homeName} has not answered in time. This asks it to cancel the subscription; its answer refunds you
+                here. The CCIP fee is paid in {nativeSymbol}.
+              </p>
+            </>
+          ) : (
+            <p className="xs muted m-0">
+              This usually takes 20 to 40 minutes. If there is no answer by {when(s.from)}, you can ask for the money
+              back here.
+            </p>
+          )}
+        </div>
+      ))}
       {offer.mine > 0n && (
         <div className="stack" data-evm-position={spoke.chain}>
           <div className="youpay">
@@ -348,6 +587,18 @@ function DeskPanel({
               </div>
             </>
           )}
+          {address &&
+            (inKind ?? []).map((item) => (
+              <InKindClaim
+                key={item.asset}
+                item={item}
+                spoke={spoke}
+                homeName={homeName}
+                wallet={address}
+                busy={!!state.busy || shortOfFee}
+                onClaim={claimInKind}
+              />
+            ))}
         </div>
       )}
       <StatusLine state={state} />

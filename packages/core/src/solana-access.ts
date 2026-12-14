@@ -182,9 +182,16 @@ export interface AccessSub {
   units: bigint;
   cash: bigint;
   status: AccessSubStatus;
+  /** When it was sent, or when the hub was last asked to cancel it (unix seconds; 0 on an account from before). */
+  askedAt: number;
 }
+/** How long a subscription waits for the hub's answer before a cancel may be asked, seconds (the program's). */
+export const ACCESS_CANCEL_AFTER = 3600;
 
-/** Sub: 8-byte discriminator, id, pid, holder (32 each), units, cash (8 each), status (1). */
+/**
+ * Sub: 8-byte discriminator, id, pid, holder (32 each), units, cash (8 each), status (1), asked_at (8; absent on an
+ * account made before cancels existed).
+ */
 export function decodeAccessSub(d: Uint8Array): AccessSub | null {
   if (d.length < 121) return null;
   const status = ({ 1: 'pending', 2: 'confirmed', 3: 'refunded' } as const)[d[120]];
@@ -196,11 +203,14 @@ export function decodeAccessSub(d: Uint8Array): AccessSub | null {
     units: leUint(d, 104, 8),
     cash: leUint(d, 112, 8),
     status,
+    askedAt: d.length >= ACCESS_SUB_SIZE ? Number(leUint(d, 121, 8)) : 0,
   };
 }
 /** Where a Sub account's holder sits, for a getProgramAccounts filter. */
 export const ACCESS_SUB_HOLDER_OFFSET = 72;
-export const ACCESS_SUB_SIZE = 121;
+export const ACCESS_SUB_SIZE = 129;
+/** A Sub account made before cancels existed: listed too, never cancellable. */
+export const ACCESS_SUB_SIZE_V1 = 121;
 
 /** A wallet's units of a note (PDA ["pos", pid, holder]): 8-byte discriminator, pid, holder, units. */
 export interface AccessPosition {

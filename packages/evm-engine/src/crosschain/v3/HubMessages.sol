@@ -20,6 +20,10 @@ pragma solidity 0.8.24;
 ///                      address (left-padded) that is paid there, unconverted. Collateral locked on another
 ///                      chain is paid on that chain instead: to `account` itself when `b` = 0, else to `b`,
 ///                      an address of the collateral's chain.
+///         - CANCEL     the spoke has waited too long for the answer to SUBSCRIBED `id` (`account`, `pid` and
+///                      `amount` as in that message). Home refuses the subscription if it has not issued its
+///                      units (also one it never received: that id is then refused if it arrives later), and
+///                      sends the answer, again if it was sent before. The refund is the spoke applying it.
 /// @dev Units cross chains as whole units (one unit = 1e10 in the engine's fixed point, 1e6 note-token base
 ///      units). Ids are made by the sender and applied at most once by the receiver.
 library HubMessages {
@@ -28,6 +32,7 @@ library HubMessages {
     uint8 internal constant PROCEEDS = 18;
     uint8 internal constant SUBSCRIBED = 32;
     uint8 internal constant CLAIM = 33;
+    uint8 internal constant CANCEL = 34;
 
     uint256 internal constant LENGTH = 224;
 
