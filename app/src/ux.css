@@ -1107,3 +1107,97 @@ table.t th,
   grid-template-columns: 1fr;
   gap: 12px;
 }
+
+/* ---- assets: the collateral monitor ---------------------------------------------------------------------------- */
+.as-cover {
+  margin: -6px 0 12px;
+}
+.as-pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.as-nets {
+  flex-wrap: wrap;
+}
+.as-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.as-table td,
+.as-table th {
+  vertical-align: middle;
+}
+.as-table .r {
+  text-align: right;
+}
+.as-row {
+  cursor: pointer;
+}
+.as-row:hover td,
+.as-row.open td {
+  background: var(--inset);
+}
+.as-asset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.as-asset img,
+.as-noimg {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--inset);
+}
+.as-tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+.as-tags .tag {
+  font-size: 11px;
+  padding: 0 6px;
+}
+.as-flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.as-detail td {
+  background: var(--inset);
+}
+.as-more {
+  display: grid;
+  gap: 10px;
+  padding: 4px 2px 8px;
+}
+.as-why p {
+  margin: 0 0 4px;
+}
+.as-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.as-facts dt {
+  color: var(--slate);
+  font-size: 12px;
+}
+.as-facts dd {
+  margin: 0;
+}
+.as-facts .i {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.as-notes p {
+  margin: 0 0 6px;
+  max-width: 80ch;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
-import { Briefcase, LayoutGrid, Mail, Moon, PenTool, Settings2, Sun } from 'lucide-react';
+import { Briefcase, Gauge, LayoutGrid, Mail, Moon, PenTool, Settings2, Sun } from 'lucide-react';
 import Marketplace from './pages/Marketplace';
 import OfferingPage from './pages/Offering';
 import Portfolio from './pages/Portfolio';
@@ -9,6 +9,7 @@ import IssueWizard from './pages/IssueWizard';
 import Workspace from './pages/Workspace';
 import { useNarrow } from './lib/useNarrow';
 import AlertsPage, { AlertsConfirm, AlertsUnsubscribe } from './pages/Alerts';
+import Assets from './pages/Assets';
 import FaucetButton, { TestnetTokens } from './components/FaucetButton';
 import { ToastProvider } from './components/Toast';
 import RoleSwitch from './components/RoleSwitch';
@@ -136,6 +137,10 @@ export default function App() {
               <Briefcase className="i" />
               Portfolio
             </NavLink>
+            <NavLink to="/assets">
+              <Gauge className="i" />
+              Assets
+            </NavLink>
             <NavLink to="/alerts">
               <Mail className="i" />
               Alerts
@@ -165,6 +170,7 @@ export default function App() {
         <Route path="/issue/advanced" element={<Workspace />} />
         <Route path="/studio" element={<Navigate to="/issue" replace />} />
         <Route path="/portfolio" element={<Portfolio />} />
+        <Route path="/assets" element={<Assets />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/alerts/confirm" element={<AlertsConfirm />} />
         <Route path="/alerts/unsubscribe" element={<AlertsUnsubscribe />} />

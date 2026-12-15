@@ -28,7 +28,12 @@ import { runCron } from '../services/edge/src/scheduled';
 import { CoinGecko } from '../services/monitor/src/coingecko';
 import { d1Storage } from '../services/monitor/src/d1';
 import { handle as monitorApi } from '../services/monitor/src/http';
-import { load as loadMonitor, save as saveMonitor, tick as monitorTick, SCHEDULE as MONITOR_SCHEDULE } from '../services/monitor/src/snapshot';
+import {
+  load as loadMonitor,
+  save as saveMonitor,
+  tick as monitorTick,
+  SCHEDULE as MONITOR_SCHEDULE,
+} from '../services/monitor/src/snapshot';
 import apiJson from '../deployments/server/api.json';
 import indexerJson from '../deployments/server/indexer.json';
 
@@ -229,7 +234,10 @@ async function proxy(req: Request, env: Env, url: URL): Promise<Response> {
 
 const monitorDeps = (env: Env) => ({
   cg: env.COINGECKO_API_KEY
-    ? new CoinGecko({ apiKey: env.COINGECKO_API_KEY, plan: env.COINGECKO_PLAN === 'pro' ? ('pro' as const) : ('demo' as const) })
+    ? new CoinGecko({
+        apiKey: env.COINGECKO_API_KEY,
+        plan: env.COINGECKO_PLAN === 'pro' ? ('pro' as const) : ('demo' as const),
+      })
     : null,
   solanaRpc: env.SOLANA_RPC ?? 'https://api.mainnet-beta.solana.com',
   schedule: { ...MONITOR_SCHEDULE, dailyCalls: Number(env.MONITOR_DAILY_CALLS) || MONITOR_SCHEDULE.dailyCalls },
@@ -242,10 +250,11 @@ async function refreshMonitor(env: Env): Promise<void> {
   try {
     const store = d1Storage(env.DB);
     const state = await loadMonitor(store);
-    // A Demo key allows 30 calls a minute; a pass uses at most 15 and leaves the rest for the token view.
-    const r = await monitorTick(state, cg, Math.floor(Date.now() / 1000), 15, schedule);
+    // A Demo key allows 30 calls a minute; a pass uses at most 25 (a whole discovery pass fits) and leaves the rest
+    // for the token view.
+    const r = await monitorTick(state, cg, Math.floor(Date.now() / 1000), 25, schedule);
     if (r.calls || r.error) {
-      await saveMonitor(store, state);
+      await saveMonitor(store, state, r.touched);
       console.log(JSON.stringify({ cron: 'monitor', calls: r.calls, today: state.calls, did: r.did, error: r.error }));
     }
   } catch (e) {

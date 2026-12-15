@@ -1,5 +1,6 @@
 /**
- * The collateral monitor's rules: what makes a Solana stock token hard to unwind.
+ * The collateral monitor's rules: what makes a tokenized asset (a stock, an ETF, gold, a treasury fund) hard to unwind
+ * on the chain it is pledged on.
  *
  * Pure functions over the figures the monitor has stored (CoinGecko's quoted market, its onchain pool data and its
  * holder snapshot). A flag says "review this before pledging it"; no flag is not an approval. Whatever is missing or
@@ -30,13 +31,13 @@ export interface TopPool {
 }
 
 export interface Onchain {
-  /** The token's symbol as its Solana metadata spells it. */
+  /** The token's symbol as its onchain metadata spells it. */
   symbol?: string;
-  /** Price in the token's Solana pools, USD. */
+  /** Price in the token's pools on its chain, USD. */
   price: number | null;
-  /** Liquidity in all of the token's Solana pools, both sides, USD. */
+  /** Liquidity in all of the token's pools on its chain, both sides, USD. */
   reserveUsd: number;
-  /** 24-hour volume in its Solana pools, USD. */
+  /** 24-hour volume in its pools on its chain, USD. */
   volume24h: number;
   topPool: TopPool | null;
   /** When the monitor read this, unix seconds. */
@@ -58,14 +59,26 @@ export interface Holders {
   at: number;
 }
 
+/** The kinds of asset the monitor follows, by CoinGecko category (coingecko.ts CLASSES). */
+export type AssetClass = 'stocks' | 'etfs' | 'commodities' | 'treasuries';
+
+/**
+ * One deployment of an asset: a coin on one chain. The same coin on two chains is two tokens, because collateral is
+ * pledged and sold on one chain, and its market there is what matters.
+ */
 export interface Token {
   /** CoinGecko coin id. */
   id: string;
   symbol: string;
   name: string;
   image: string | null;
-  /** The token's Solana mint. */
+  /** CoinGecko's onchain network id (`solana`, `eth`, `bsc`, `base`, `robinhood`, …). Absent on records from before
+   * the monitor covered other chains: those are Solana. */
+  network?: string;
+  /** The token's address on its network (on Solana, its mint). */
   mint: string;
+  /** The asset classes of the coin; absent on records from before classes: those are stocks. */
+  classes?: AssetClass[];
   quote: Quote;
   /** When the monitor read the quote, unix seconds. */
   quoteAt: number;
@@ -82,7 +95,7 @@ export interface Thresholds {
   minReserveUsd: number;
   /** Fewer swaps than this in 24 hours in the main pool is sparse trading. */
   minTrades24h: number;
-  /** Less volume than this in 24 hours in the Solana pools, USD, is sparse trading. */
+  /** Less volume than this in 24 hours in the token's pools on its chain, USD, is sparse trading. */
   minVolume24h: number;
   /** A top-ten share at or above this, percent, is concentrated. */
   maxTop10Pct: number;
@@ -110,7 +123,8 @@ export const DEFAULTS: Thresholds = {
 };
 
 export type FlagId = 'no-market' | 'thin' | 'sparse' | 'concentrated' | 'gap' | 'stale-quote';
-export type GapId = 'stale-quote-data' | 'no-pool-data' | 'stale-pool-data' | 'no-holder-data' | 'stale-holder-data' | 'no-quote';
+export type GapId =
+  'stale-quote-data' | 'no-pool-data' | 'stale-pool-data' | 'no-holder-data' | 'stale-holder-data' | 'no-quote';
 
 export interface Flag {
   id: FlagId;
@@ -129,7 +143,7 @@ export interface Assessment {
   flags: Flag[];
   /** Checks that could not be made. */
   gaps: Gap[];
-  /** Estimated loss on selling `positionUsd` into the Solana pools, percent; null when there is no pool data. */
+  /** Estimated loss on selling `positionUsd` into the token's pools, percent; null when there is no pool data. */
   impactPct: number | null;
   /** The largest sale, USD, estimated to lose no more than `maxImpactPct`; null when there is no pool data. */
   maxSaleUsd: number | null;
@@ -161,13 +175,43 @@ export function maxSaleUsd(reserveUsd: number, maxPct: number): number {
 }
 
 const usd = (n: number) =>
-  n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1).replace('.0', '')}k` : `$${n.toFixed(n < 10 ? 2 : 0)}`;
+  n >= 1e6
+    ? `$${(n / 1e6).toFixed(2)}M`
+    : n >= 1e3
+      ? `$${(n / 1e3).toFixed(1).replace('.0', '')}k`
+      : `$${n.toFixed(n < 10 ? 2 : 0)}`;
 const pct = (n: number) => `${n.toFixed(n < 10 ? 1 : 0)}%`;
 const ago = (sec: number) =>
-  sec < 3_600 ? `${Math.round(sec / 60)} min` : sec < 2 * 86_400 ? `${Math.round(sec / 3_600)} h` : `${Math.round(sec / 86_400)} days`;
+  sec < 3_600
+    ? `${Math.round(sec / 60)} min`
+    : sec < 2 * 86_400
+      ? `${Math.round(sec / 3_600)} h`
+      : `${Math.round(sec / 86_400)} days`;
+
+/** Display names of the networks the monitor covers (CoinGecko onchain network ids). */
+export const NETWORK_NAMES: Record<string, string> = {
+  solana: 'Solana',
+  eth: 'Ethereum',
+  bsc: 'BNB Chain',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  robinhood: 'Robinhood Chain',
+  ink: 'Ink',
+  mantle: 'Mantle',
+  'plume-network': 'Plume',
+  etherlink: 'Etherlink',
+  stellar: 'Stellar',
+  arc: 'Arc',
+};
+export const networkOf = (t: Pick<Token, 'network'>) => t.network ?? 'solana';
+export const networkName = (n: string) => NETWORK_NAMES[n] ?? n;
+export const classesOf = (t: Pick<Token, 'classes'>): AssetClass[] => t.classes ?? ['stocks'];
+/** The key a token is stored and addressed by: `<network>:<address>`. */
+export const keyOf = (t: Pick<Token, 'network' | 'mint'>) => `${networkOf(t)}:${t.mint}`;
 
 /** Apply the rules to one token as of `now` (unix seconds). */
 export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assessment {
+  const chain = networkName(networkOf(t));
   const flags: Flag[] = [];
   const gaps: Gap[] = [];
   let impact: number | null = null;
@@ -195,7 +239,11 @@ export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assess
 
   const o = t.onchain;
   if (!o) {
-    gaps.push({ id: 'no-pool-data', label: 'Pools not read yet', why: 'The monitor has not read this token’s Solana pools.' });
+    gaps.push({
+      id: 'no-pool-data',
+      label: 'Pools not read yet',
+      why: `The monitor has not read this token’s pools on ${chain}.`,
+    });
   } else {
     if (now - o.at > th.maxOnchainAgeSec)
       gaps.push({
@@ -211,8 +259,8 @@ export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assess
         label: 'No usable pool',
         why:
           o.reserveUsd > 0
-            ? `Its Solana pools hold ${usd(o.reserveUsd)} in all.`
-            : 'CoinGecko tracks no Solana pool with liquidity for it.',
+            ? `Its pools on ${chain} hold ${usd(o.reserveUsd)} in all.`
+            : `CoinGecko tracks no pool with liquidity for it on ${chain}.`,
       });
     } else {
       if (impact > th.maxImpactPct)
@@ -226,7 +274,7 @@ export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assess
         flags.push({
           id: 'sparse',
           label: 'Sparse trading',
-          why: `${trades} swap${trades === 1 ? '' : 's'} in its main pool and ${usd(o.volume24h)} traded on Solana in 24 hours.`,
+          why: `${trades} swap${trades === 1 ? '' : 's'} in its main pool and ${usd(o.volume24h)} traded on ${chain} in 24 hours.`,
         });
       if (q.price != null && q.price > 0 && o.price != null) {
         gap = (o.price / q.price - 1) * 100;
@@ -234,7 +282,7 @@ export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assess
           flags.push({
             id: 'gap',
             label: 'Price gap',
-            why: `The Solana pool price is ${pct(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'} the quoted price.`,
+            why: `The pool price on ${chain} is ${pct(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'} the quoted price.`,
           });
       }
     }
@@ -245,7 +293,9 @@ export function assess(t: Token, now: number, th: Thresholds = DEFAULTS): Assess
     gaps.push({
       id: 'no-holder-data',
       label: 'Holders not checked',
-      why: h ? 'CoinGecko has no holder snapshot for this token.' : 'The monitor has not read this token’s holder snapshot yet.',
+      why: h
+        ? 'CoinGecko has no holder snapshot for this token.'
+        : 'The monitor has not read this token’s holder snapshot yet.',
     });
   } else {
     if (h.updatedAt != null && now - h.updatedAt > th.maxHoldersAgeSec)

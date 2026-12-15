@@ -1,22 +1,58 @@
 /**
  * The CoinGecko API calls the monitor makes. Every figure the monitor shows about a market comes from here.
  *
- *  - `/coins/markets?category=…`            discovery: the coins in CoinGecko's stock-token categories, with the
- *                                           quoted price, 24-hour volume and the time of the last update
- *  - `/coins/list?include_platform=true`    matching: each coin's Solana mint
- *  - `/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`
- *                                           pool liquidity, pool price and trading in the main pool, 30 mints a call
- *  - `/onchain/networks/solana/tokens/{mint}/info`
- *                                           the holder snapshot and the mint's authorities
- *  - `/onchain/networks/solana/tokens/{mint}/pools`
+ *  - `/coins/markets?category=…`            discovery: the coins in CoinGecko's categories for tokenized stocks,
+ *                                           ETFs, commodities and treasuries (CLASSES), with the quoted price,
+ *                                           24-hour volume and the time of the last update
+ *  - `/coins/list?include_platform=true`    matching: each coin's address on every chain it is on (PLATFORMS)
+ *  - `/onchain/networks/{network}/tokens/multi/{addresses}?include=top_pools`
+ *                                           pool liquidity, pool price and trading in the main pool, 30 a call
+ *  - `/onchain/networks/{network}/tokens/{address}/info`
+ *                                           the holder snapshot (and on Solana the mint's authorities)
+ *  - `/onchain/networks/{network}/tokens/{address}/pools`
  *                                           every pool of one token (the detail view)
  *
  * It works with a Demo key (api.coingecko.com) or a paid key (pro-api.coingecko.com). The key is only ever sent in
  * the request header.
  */
-import type { Holders, Onchain, Quote, TopPool } from './assess';
+import type { AssetClass, Holders, Onchain, Quote, TopPool } from './assess';
 
-export const CATEGORIES = ['tokenized-stock', 'xstocks-ecosystem'] as const;
+/** CoinGecko categories read for each asset class. A coin in several takes every class it is listed under. */
+export const CLASSES: Record<AssetClass, readonly string[]> = {
+  stocks: [
+    'tokenized-stock',
+    'xstocks-ecosystem',
+    'bstocks-ecosystem',
+    'robinhood-chain-stocks-ecosystem',
+    'tokenized-pre-ipo-stocks',
+  ],
+  etfs: ['tokenized-exchange-traded-funds-etfs'],
+  commodities: ['tokenized-gold', 'tokenized-silver', 'tokenized-commodities'],
+  treasuries: ['tokenized-treasuries'],
+};
+export const CATEGORIES = Object.values(CLASSES).flat();
+export const classOf = (category: string): AssetClass =>
+  (Object.keys(CLASSES) as AssetClass[]).find((c) => CLASSES[c].includes(category))!;
+
+/**
+ * The chains the monitor covers: CoinGecko asset platform id → its onchain (GeckoTerminal) network id. The chains
+ * notes.markets runs on, the chains the large stock-token issuers use, and Arc and Stellar.
+ */
+export const PLATFORMS: Record<string, string> = {
+  solana: 'solana',
+  ethereum: 'eth',
+  'binance-smart-chain': 'bsc',
+  base: 'base',
+  'arbitrum-one': 'arbitrum',
+  robinhood: 'robinhood',
+  ink: 'ink',
+  mantle: 'mantle',
+  'plume-network': 'plume-network',
+  etherlink: 'etherlink',
+  stellar: 'stellar',
+  arc: 'arc',
+};
+/** The network every record from before other chains is on. */
 export const NETWORK = 'solana';
 /** Mints per call of the multi-token endpoint. */
 export const MULTI = 30;
@@ -53,7 +89,9 @@ export class CoinGecko {
 
   private async get<T>(path: string): Promise<T> {
     this.o.onCall?.(path);
-    const res = await this.f(this.base + path, { headers: { [this.header]: this.o.apiKey, accept: 'application/json' } });
+    const res = await this.f(this.base + path, {
+      headers: { [this.header]: this.o.apiKey, accept: 'application/json' },
+    });
     const text = await res.text();
     if (!res.ok) throw new CgError(res.status, path, text);
     return JSON.parse(text) as T;
@@ -78,30 +116,38 @@ export class CoinGecko {
     }));
   }
 
-  /** Coin id → Solana mint, for every coin CoinGecko lists on Solana. */
-  async solanaMints(): Promise<Map<string, string>> {
+  /** Coin id → its addresses on the covered chains (onchain network id → address), for every coin CoinGecko lists. */
+  async addresses(): Promise<Map<string, Record<string, string>>> {
     const rows = await this.get<{ id: string; platforms?: Record<string, string | null> }[]>(
       '/coins/list?include_platform=true',
     );
-    const out = new Map<string, string>();
+    const out = new Map<string, Record<string, string>>();
     for (const r of rows) {
-      const mint = r.platforms?.[NETWORK];
-      if (mint) out.set(r.id, mint);
+      const on: Record<string, string> = {};
+      for (const [platform, address] of Object.entries(r.platforms ?? {})) {
+        const network = PLATFORMS[platform];
+        if (network && address) on[network] = address;
+      }
+      if (Object.keys(on).length) out.set(r.id, on);
     }
     return out;
   }
 
-  /** Pool figures for up to `MULTI` mints. A mint CoinGecko has no pools for is absent from the result. */
-  async pools(mints: string[], at: number): Promise<Map<string, Onchain>> {
-    if (mints.length > MULTI) throw new Error(`at most ${MULTI} mints a call`);
-    const d = await this.get<RawMulti>(`/onchain/networks/${NETWORK}/tokens/multi/${mints.join(',')}?include=top_pools`);
+  /** Pool figures for up to `MULTI` addresses on one network. One CoinGecko has no pools for is absent. */
+  async pools(addresses: string[], at: number, network: string = NETWORK): Promise<Map<string, Onchain>> {
+    if (addresses.length > MULTI) throw new Error(`at most ${MULTI} addresses a call`);
+    const d = await this.get<RawMulti>(
+      `/onchain/networks/${network}/tokens/multi/${addresses.join(',')}?include=top_pools`,
+    );
     const poolsById = new Map((d.included ?? []).filter((x) => x.type === 'pool').map((p) => [p.id, p]));
     const out = new Map<string, Onchain>();
     for (const t of d.data ?? []) {
       const a = t.attributes;
       const first = t.relationships?.top_pools?.data?.[0]?.id;
       const p = first ? poolsById.get(first) : undefined;
-      out.set(a.address, {
+      // EVM addresses come back lower-cased: key them as asked, whatever the case.
+      const asked = addresses.find((x) => x.toLowerCase() === a.address.toLowerCase()) ?? a.address;
+      out.set(asked, {
         symbol: a.symbol || undefined,
         price: num(a.price_usd),
         reserveUsd: num(a.total_reserve_in_usd) ?? 0,
@@ -113,15 +159,17 @@ export class CoinGecko {
     return out;
   }
 
-  /** Every pool CoinGecko tracks for one mint, largest first. */
-  async tokenPools(mint: string): Promise<TopPool[]> {
-    const d = await this.get<{ data?: RawPool[] }>(`/onchain/networks/${NETWORK}/tokens/${mint}/pools`);
+  /** Every pool CoinGecko tracks for one token, largest first. */
+  async tokenPools(address: string, network: string = NETWORK): Promise<TopPool[]> {
+    const d = await this.get<{ data?: RawPool[] }>(`/onchain/networks/${network}/tokens/${address}/pools`);
     return (d.data ?? []).map(pool).sort((a, b) => b.reserveUsd - a.reserveUsd);
   }
 
-  /** The holder snapshot of one mint. */
-  async holders(mint: string, at: number): Promise<Holders> {
-    const d = await this.get<{ data?: { attributes?: RawInfo } }>(`/onchain/networks/${NETWORK}/tokens/${mint}/info`);
+  /** The holder snapshot of one token. */
+  async holders(address: string, at: number, network: string = NETWORK): Promise<Holders> {
+    const d = await this.get<{ data?: { attributes?: RawInfo } }>(
+      `/onchain/networks/${network}/tokens/${address}/info`,
+    );
     const a = d.data?.attributes ?? {};
     const dist = a.holders?.distribution_percentage ?? {};
     return {
@@ -197,7 +245,13 @@ interface RawPool {
 }
 interface RawMulti {
   data?: {
-    attributes: { address: string; symbol?: string; price_usd?: string | null; total_reserve_in_usd?: string; volume_usd?: { h24?: string } };
+    attributes: {
+      address: string;
+      symbol?: string;
+      price_usd?: string | null;
+      total_reserve_in_usd?: string;
+      volume_usd?: { h24?: string };
+    };
     relationships?: { top_pools?: { data?: { id: string }[] } };
   }[];
   included?: RawPool[];

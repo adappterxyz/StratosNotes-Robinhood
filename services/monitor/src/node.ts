@@ -26,7 +26,9 @@ if (existsSync(envFile))
 
 const apiKey = process.env.COINGECKO_API_KEY;
 if (!apiKey) {
-  console.error('Set COINGECKO_API_KEY (copy .env.example to .env). A free Demo key works: https://www.coingecko.com/en/api');
+  console.error(
+    'Set COINGECKO_API_KEY (copy .env.example to .env). A free Demo key works: https://www.coingecko.com/en/api',
+  );
   process.exit(1);
 }
 const plan = process.env.COINGECKO_PLAN === 'pro' ? 'pro' : 'demo';
@@ -53,10 +55,12 @@ async function refresh() {
     const now = Math.floor(Date.now() / 1000);
     const s = await load(store);
     // A Demo key allows 30 calls a minute; a pass uses at most 20 and runs once a minute.
-    const r = await tick(s, cg, now, 20, schedule);
+    const r = await tick(s, cg, now, 25, schedule);
     await save(store, s);
     if (r.calls || r.error)
-      console.log(`[monitor] ${r.did.join('; ') || 'nothing read'} (${r.calls} calls, ${s.calls}/${schedule.dailyCalls} today)${r.error ? ` error: ${r.error}` : ''}`);
+      console.log(
+        `[monitor] ${r.did.join('; ') || 'nothing read'} (${r.calls} calls, ${s.calls}/${schedule.dailyCalls} today)${r.error ? ` error: ${r.error}` : ''}`,
+      );
   } catch (e) {
     console.error('[monitor] refresh failed:', e instanceof Error ? e.message : e);
   } finally {
@@ -94,7 +98,9 @@ createServer(async (req, res) => {
     res.end(e instanceof Error ? e.message : 'error');
   }
 }).listen(port, () => {
-  console.log(`[monitor] http://localhost:${port}/monitor/  (CoinGecko ${plan} key, ${schedule.dailyCalls} calls a day)`);
+  console.log(
+    `[monitor] http://localhost:${port}/monitor/  (CoinGecko ${plan} key, ${schedule.dailyCalls} calls a day)`,
+  );
   void refresh();
   setInterval(refresh, 60_000);
 });
