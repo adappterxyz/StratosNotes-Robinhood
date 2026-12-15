@@ -7,6 +7,9 @@ import OfferingPage from './pages/Offering';
 import Portfolio from './pages/Portfolio';
 import IssueWizard from './pages/IssueWizard';
 import Workspace from './pages/Workspace';
+import Stellar from './pages/Stellar';
+import StellarIssue from './pages/StellarIssue';
+import StellarNote from './pages/StellarNote';
 import { useNarrow } from './lib/useNarrow';
 import AlertsPage, { AlertsConfirm, AlertsUnsubscribe } from './pages/Alerts';
 import Assets from './pages/Assets';
@@ -129,7 +132,10 @@ export default function App() {
               <LayoutGrid className="i" />
               Marketplace
             </NavLink>
-            <NavLink to="/issue">
+            <NavLink
+              to="/issue"
+              className={({ isActive }) => (isActive || pathname.startsWith('/stellar/issue') ? 'active' : '')}
+            >
               <PenTool className="i" />
               Issue
             </NavLink>
@@ -168,6 +174,9 @@ export default function App() {
         <Route path="/note/:id" element={<OfferingPage />} />
         <Route path="/issue" element={<IssueWizard />} />
         <Route path="/issue/advanced" element={<Workspace />} />
+        <Route path="/stellar" element={<Stellar />} />
+        <Route path="/stellar/issue" element={<StellarIssue />} />
+        <Route path="/stellar/note/:id" element={<StellarNote />} />
         <Route path="/studio" element={<Navigate to="/issue" replace />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/assets" element={<Assets />} />

@@ -291,7 +291,8 @@ export default {
       if (res) return res;
     }
     if (url.pathname === '/monitor') return Response.redirect(`${url.origin}/monitor/`, 301);
-    if (url.pathname === '/stellar') return Response.redirect(`${url.origin}/stellar/`, 301);
+    // The Stellar pages live in the app; /stellar/index.html (the old one-file page) maps ?note=N there for old links.
+    if (url.pathname === '/stellar') return Response.redirect(`${url.origin}/app/stellar`, 301);
     if (url.pathname.startsWith('/api/')) {
       if (env.DB && env.API_MODE !== 'proxy') return edgeApp(env).fetch(req);
       return proxy(req, env, url);
