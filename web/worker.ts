@@ -291,6 +291,7 @@ export default {
       if (res) return res;
     }
     if (url.pathname === '/monitor') return Response.redirect(`${url.origin}/monitor/`, 301);
+    if (url.pathname === '/stellar') return Response.redirect(`${url.origin}/stellar/`, 301);
     if (url.pathname.startsWith('/api/')) {
       if (env.DB && env.API_MODE !== 'proxy') return edgeApp(env).fetch(req);
       return proxy(req, env, url);
