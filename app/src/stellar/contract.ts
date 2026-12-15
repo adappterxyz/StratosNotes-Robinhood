@@ -216,3 +216,26 @@ export function issueNote(contract: string, t: Terms): Promise<string> {
     ),
   );
 }
+
+/** Add a trustline for a classic asset ("CODE:ISSUER") to the connected Stellar account, signed in the wallet. */
+export async function addTrustline(asset: string): Promise<string> {
+  const signer = stellarSigner();
+  if (!signer) throw new Error('Connect a Stellar wallet first.');
+  const { S, server: srv } = await ctx();
+  const [code, issuer] = asset.split(':');
+  const account = await srv.getAccount(signer.address);
+  const tx = new S.TransactionBuilder(account, { fee: '100000', networkPassphrase: PASSPHRASE })
+    .addOperation(S.Operation.changeTrust({ asset: new S.Asset(code, issuer) }))
+    .setTimeout(120)
+    .build();
+  const signedXdr = await signer.sign(tx.toXDR());
+  const sent = await srv.sendTransaction(S.TransactionBuilder.fromXDR(signedXdr, PASSPHRASE));
+  if (sent.status === 'ERROR') throw new Error('The network refused the transaction.');
+  for (let i = 0; i < 40; i++) {
+    const r = await srv.getTransaction(sent.hash);
+    if (r.status === 'SUCCESS') return sent.hash as string;
+    if (r.status === 'FAILED') throw new Error('The transaction failed.');
+    await new Promise((x) => setTimeout(x, 1500));
+  }
+  throw new Error('The transaction was not confirmed in time.');
+}
