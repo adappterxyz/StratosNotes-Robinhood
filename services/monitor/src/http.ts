@@ -8,6 +8,7 @@
  *        &top10=80                       the top-ten share, percent, at which ownership is concentrated
  *   GET /api/monitor?scope=all           every covered chain and asset class, one compact row per token, and counts
  *        &network=bsc,base               only these networks (CoinGecko onchain ids; implies scope=all)
+ *        &covered=1                    only the tokens notes.markets notes use (covered.ts; implies scope=all)
  *        &class=stocks,etfs              only these classes: stocks, etfs, commodities, treasuries (implies scope=all)
  *        &market=1                       only tokens whose pools hold at least the usable minimum
  *   GET /api/monitor/token/<mint>        one Solana token: all its pools (CoinGecko), the mint's controls and the
@@ -31,6 +32,7 @@ import {
 import type { CoinGecko } from './coingecko';
 import { mintControls, poolInventory, rpcOf, type MintControls, type PoolInventory } from './solana';
 import { load, spendStored, SCHEDULE, type Schedule, type State, type Storage } from './snapshot';
+import { usesOf } from './covered';
 
 export interface Deps {
   store: Storage;
@@ -99,11 +101,15 @@ export interface Filter {
   classes: AssetClass[] | null;
   /** Only tokens with a usable market (pools at or above the minimum). */
   market: boolean;
+  /** Only the tokens notes.markets notes use (covered.ts). */
+  covered?: boolean;
 }
 
 /** Every covered chain and class: one compact row per token, and counts by network and class before the filter. */
 export function listingAll(s: State, now: number, th: Thresholds, sched: Schedule, f: Filter) {
-  const all = Object.values(s.tokens).map((t) => ({ t, a: assess(t, now, th) }));
+  const all = Object.values(s.tokens)
+    .filter((t) => !f.covered || usesOf(networkOf(t), t.mint))
+    .map((t) => ({ t, a: assess(t, now, th) }));
   const withMarket = (t: Token) => (t.onchain?.reserveUsd ?? 0) >= th.minReserveUsd;
   const byNetwork: Record<string, { name: string; tokens: number; read: number; market: number; flagged: number }> = {};
   const byClass: Record<string, { tokens: number; market: number; flagged: number }> = {};
@@ -141,6 +147,7 @@ export function listingAll(s: State, now: number, th: Thresholds, sched: Schedul
       network: networkOf(t),
       address: t.mint,
       classes: classesOf(t),
+      uses: usesOf(networkOf(t), t.mint),
       price: t.quote.price,
       priceUpdatedAt: t.quote.updatedAt,
       marketCap: t.quote.marketCap,
@@ -194,8 +201,9 @@ function filterOf(q: URLSearchParams): Filter | null {
   const networks = list('network');
   const classes = list('class')?.filter((c): c is AssetClass => (CLASS_IDS as string[]).includes(c)) ?? null;
   const market = q.get('market') === '1';
-  if (q.get('scope') !== 'all' && !networks && !classes && !market) return null;
-  return { networks, classes: classes?.length ? classes : null, market };
+  const covered = q.get('covered') === '1';
+  if (q.get('scope') !== 'all' && !networks && !classes && !market && !covered) return null;
+  return { networks, classes: classes?.length ? classes : null, market, covered };
 }
 
 interface Detail {

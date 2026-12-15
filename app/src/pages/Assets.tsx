@@ -1,7 +1,7 @@
 /**
- * Assets: can this asset be sold if a note needs it? The collateral monitor (services/monitor) across every chain and
- * asset class it covers: tokenized stocks, ETFs, gold and other commodities, and treasury funds on Solana, Ethereum,
- * BNB Chain, Base, Arbitrum, Robinhood Chain and others. For each deployment of an asset: how much its pools on that
+ * Assets: can this asset be sold if a note needs it? The collateral monitor (services/monitor), shown only for the
+ * tokens notes.markets notes use (services/monitor/src/covered.ts): Robinhood's stock tokens on Robinhood Chain,
+ * Binance's bStocks on BNB Chain, Coinbase's stocks on Base and xStocks on Solana. For each: how much its pools on that
  * chain hold, what selling a position would cost, how concentrated its holders are, and whether its prices agree.
  *
  * A flag means "review this before pledging it"; no flag is not an approval. Whatever the monitor could not check is
@@ -22,6 +22,8 @@ interface Row {
   network: string;
   address: string;
   classes: AssetClass[];
+  /** What notes do with the token. */
+  uses: ('underlying' | 'collateral')[] | null;
   price: number | null;
   priceUpdatedAt: number | null;
   marketCap: number | null;
@@ -140,7 +142,7 @@ const geckoTerminal = (r: Pick<Row, 'network' | 'address'>) =>
 
 export default function Assets() {
   const [position, setPosition] = useState(10_000);
-  const [marketOnly, setMarketOnly] = useState(true);
+  const [marketOnly, setMarketOnly] = useState(false);
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -154,7 +156,7 @@ export default function Assets() {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    const params = new URLSearchParams({ scope: 'all', position: String(position) });
+    const params = new URLSearchParams({ scope: 'all', covered: '1', position: String(position) });
     if (marketOnly) params.set('market', '1');
     fetch(`/api/monitor?${params}`)
       .then(async (r) => {
@@ -213,19 +215,19 @@ export default function Assets() {
         <div>
           <h1>Assets</h1>
           <p>
-            Can this asset be sold if a note needs it? Before you pledge a tokenized stock, ETF, gold or treasury token
-            as collateral, or buy a note backed by one, see how much its pools on that chain hold, what selling{' '}
-            {usd(position)} of it would cost, who holds it, and whether its prices agree.
+            Can this asset be sold if a note needs it? Every token a note on notes.markets is written on or takes as
+            collateral, on the chain it is used on. Before you pledge one, or buy a note backed by one, see how much its
+            pools on that chain hold, what selling {usd(position)} of it would cost, who holds it, and whether its
+            prices agree.
           </p>
         </div>
       </div>
 
       {cov && (
         <p className="small muted as-cover" data-coverage>
-          {cov.tokens.toLocaleString('en-US')} deployments of {cov.coins.toLocaleString('en-US')} assets on{' '}
-          {Object.keys(cov.byNetwork).length} chains · {cov.market.toLocaleString('en-US')} with a market ·{' '}
-          {cov.poolsRead.toLocaleString('en-US')} pools read · {cov.holdersRead.toLocaleString('en-US')} holder
-          snapshots · prices read {ago(cov.quotesReadAt, now)}
+          {cov.tokens.toLocaleString('en-US')} tokens notes use, on {Object.keys(cov.byNetwork).length} chains ·{' '}
+          {cov.market.toLocaleString('en-US')} with a market · {cov.poolsRead.toLocaleString('en-US')} pools read ·{' '}
+          {cov.holdersRead.toLocaleString('en-US')} holder snapshots · prices read {ago(cov.quotesReadAt, now)}
         </p>
       )}
 
@@ -373,6 +375,15 @@ export default function Assets() {
                             {r.classes.map((c) => (
                               <span key={c} className="tag">
                                 {CLASS_LABEL[c]}
+                              </span>
+                            ))}
+                            {r.uses?.map((u) => (
+                              <span
+                                key={u}
+                                className="tag"
+                                title={u === 'underlying' ? 'Notes are written on it' : 'Notes take it as collateral'}
+                              >
+                                {u === 'underlying' ? 'Underlying' : 'Collateral'}
                               </span>
                             ))}
                           </span>
