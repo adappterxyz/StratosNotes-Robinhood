@@ -279,7 +279,7 @@ export default function Assets() {
         ))}
       </div>
       <div className="filters" role="group" aria-label="Asset class">
-        {CLASSES.map((c) => (
+        {CLASSES.filter((c) => !cov || (cov.byClass[c.id]?.tokens ?? 0) > 0).map((c) => (
           <button
             key={c.id}
             className={`chip ${classes.has(c.id) ? 'on' : ''}`}
@@ -296,7 +296,7 @@ export default function Assets() {
         <input
           type="search"
           aria-label="Search"
-          placeholder="Search TSLA, gold, an address…"
+          placeholder="Search TSLA, SPY, an address…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
